@@ -81,9 +81,17 @@
   color: var(--text-primary);
 }
 
-.nav-card-icon {
-  font-size: 24px;
-  line-height: 1;
+.nav-card-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  display: block;
+}
+
+/* 纯黑品牌标（X、GitHub、V2EX）在深色卡片上反色，彩色标保持原色 */
+:root[data-theme="dark"] .nav-card-logo-mono {
+  filter: invert(1);
 }
 
 .nav-card-desc {

@@ -1,17 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageMeta } from '../hooks/usePageMeta';
-import {
-  academicActivities,
-  papers,
-  researchProjects,
-  type AcademicAuthor,
-} from '../data/academic';
-import type { Language, Text } from '../data/profile';
-
-function textOf(text: Text, lang: Language): string {
-  return typeof text === 'string' ? text : text[lang];
-}
+import { useSiteContent } from '../hooks/useSiteContent';
+import type { AcademicAuthor } from '../data/academic';
+import type { Language } from '../data/profile';
+import { textOf } from '../data/text';
 
 function AuthorList({ authors, equalLabel }: { authors: AcademicAuthor[]; equalLabel: string }) {
   return (
@@ -30,9 +23,20 @@ function AuthorList({ authors, equalLabel }: { authors: AcademicAuthor[]; equalL
 
 const Academic: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const { data, error } = useSiteContent('academic');
   const lang: Language = i18n.language.startsWith('zh') ? 'zh' : 'en';
 
   usePageMeta(t('academic'));
+
+  if (!data) {
+    return (
+      <div className="container">
+        <div className="loading">{error ? `加载学术页失败: ${error}` : ''}</div>
+      </div>
+    );
+  }
+
+  const { papers, researchProjects, academicActivities } = data;
 
   return (
     <div className="container">
@@ -51,7 +55,11 @@ const Academic: React.FC = () => {
                   <a href={paper.url} target="_blank" rel="noopener noreferrer">{paper.urlLabel}</a>
                   <span>{` · ${paper.category}`}</span>
                   <span>{` · ${paper.published}`}</span>
-                  <span>{` · v2 ${paper.updated}`}</span>
+                  {paper.version ? (
+                    <span>{` · ${paper.version} ${paper.updated}`}</span>
+                  ) : (
+                    paper.updated && <span>{` · ${paper.updated}`}</span>
+                  )}
                 </p>
                 <p className="academic-status">{textOf(paper.status, lang)}</p>
                 <p>{textOf(paper.summary, lang)}</p>

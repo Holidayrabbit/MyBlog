@@ -5,12 +5,27 @@ import { useLatestArticles } from '../hooks/useArticles';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { fetchArticleContent } from '../utils/articles';
 import { prefetchRoute } from '../routePreload';
-import { navigationGroups, type Language } from '../data/navigation';
+import { publicAsset, useSiteContent } from '../hooks/useSiteContent';
+import type { Language, LogoTone } from '../data/navigation';
+
+function NavLogo({ logo, tone }: { logo: string; tone?: LogoTone }) {
+  if (!logo) return null;
+  return (
+    <img
+      className={tone === 'mono' ? 'nav-card-logo nav-card-logo-mono' : 'nav-card-logo'}
+      src={publicAsset(logo)}
+      alt=""
+      width={22}
+      height={22}
+    />
+  );
+}
 
 const Home: React.FC = () => {
   const { t, i18n } = useTranslation();
   const lang: Language = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const { articles, loading, error } = useLatestArticles(2);
+  const { data: navigation, error: navError } = useSiteContent('navigation');
 
   usePageMeta(undefined, t('subtitle'));
 
@@ -58,28 +73,32 @@ const Home: React.FC = () => {
 
       <section className="site-navigation">
         <h2 className="section-title">{t('siteNavigation')}</h2>
-        {navigationGroups.map((group) => (
-          <div key={group.key} className="nav-group">
-            <h3 className="nav-group-title">{group.name[lang]}</h3>
-            <div className="nav-grid">
-              {group.links.map((link) => (
-                <a
-                  key={link.url}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="nav-card"
-                >
-                  <h3 className="nav-card-title">
-                    <span className="nav-card-icon">{link.icon}</span>
-                    {link.name}
-                  </h3>
-                  <p className="nav-card-desc">{link.desc[lang]}</p>
-                </a>
-              ))}
+        {navError ? (
+          <div className="error">{`加载导航失败: ${navError}`}</div>
+        ) : (
+          navigation?.groups.map((group) => (
+            <div key={group.key} className="nav-group">
+              <h3 className="nav-group-title">{group.name[lang]}</h3>
+              <div className="nav-grid">
+                {group.links.map((link) => (
+                  <a
+                    key={link.url}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="nav-card"
+                  >
+                    <h3 className="nav-card-title">
+                      <NavLogo logo={link.logo} tone={link.logoTone} />
+                      {link.name}
+                    </h3>
+                    <p className="nav-card-desc">{link.desc[lang]}</p>
+                  </a>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </section>
     </div>
   );

@@ -254,7 +254,7 @@ export function imageAttachmentFor(articleId: string, file: File): ImageAttachme
   };
 }
 
-async function fileToBase64(file: File): Promise<string> {
+export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
   bytes.forEach(byte => {
@@ -282,6 +282,9 @@ export async function saveArticleCommit(
   token: string,
   params: SaveArticleParams,
 ): Promise<{ sha: string; html_url: string }> {
+  if (import.meta.env.DEV && token === 'dev-preview') {
+    throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
+  }
   const imageCount = params.images?.length ?? 0;
   const suffix = imageCount > 0 ? `（含 ${imageCount} 张图片）` : '';
   const message = params.isNew
@@ -362,6 +365,9 @@ export async function deleteAdminArticles(
   items: DeleteArticleItem[],
 ): Promise<void> {
   if (items.length === 0) return;
+  if (import.meta.env.DEV && token === 'dev-preview') {
+    throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
+  }
 
   // 收集全部待删除路径：各文章的 md + 其图片目录下的文件
   const paths: string[] = [];
@@ -453,4 +459,86 @@ export async function getLatestDeploy(token: string): Promise<DeployRun | null> 
   } catch {
     return null;
   }
+}
+
+// ============ 模块内容（public/content/*.json）============
+
+export interface RepoFile {
+  path: string;
+  content: string;
+  encoding: 'utf-8' | 'base64';
+}
+
+const DEV_PREVIEW_TOKEN = 'dev-preview';
+
+/**
+ * 读取仓库里的文本文件（main 分支）。
+ * 开发服务器带 ?preview=1 时不访问 GitHub，直接读本地 public 文件。
+ */
+export async function readRepoFile(token: string, path: string): Promise<string> {
+  if (import.meta.env.DEV && token === DEV_PREVIEW_TOKEN) {
+    const rel = path.replace(/^public\//, '');
+    const response = await fetch(`${import.meta.env.BASE_URL}${rel}`);
+    if (!response.ok) throw new GitHubError(response.status, `无法读取 ${path}`);
+    return response.text();
+  }
+  return ghFetchRaw(`/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`, token);
+}
+
+/**
+ * 把若干文件放进同一个 commit 并推进 main。
+ * 文章保存走 saveArticleCommit，这里给学术 / 项目 / 简历 / 导航（以及随手上传的图标）用。
+ */
+export async function commitRepoFiles(
+  token: string,
+  message: string,
+  files: RepoFile[],
+): Promise<{ sha: string; html_url: string }> {
+  if (files.length === 0) throw new Error('没有要提交的文件');
+  if (import.meta.env.DEV && token === DEV_PREVIEW_TOKEN) {
+    throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
+  }
+
+  const getHead = () =>
+    ghFetch<{ object: { sha: string } }>(`/repos/${OWNER}/${REPO}/git/ref/heads/${BRANCH}`, token);
+
+  let head = await getHead();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const headCommit = await ghFetch<{ tree: { sha: string } }>(
+      `/repos/${OWNER}/${REPO}/git/commits/${head.object.sha}`,
+      token,
+    );
+
+    const entries: Array<{ path: string; mode: string; type: string; sha: string }> = [];
+    for (const file of files) {
+      const blob = await ghFetch<{ sha: string }>(`/repos/${OWNER}/${REPO}/git/blobs`, token, {
+        method: 'POST',
+        body: { content: file.content, encoding: file.encoding },
+      });
+      entries.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+
+    const tree = await ghFetch<{ sha: string }>(`/repos/${OWNER}/${REPO}/git/trees`, token, {
+      method: 'POST',
+      body: { base_tree: headCommit.tree.sha, tree: entries },
+    });
+    const commit = await ghFetch<{ sha: string; html_url: string }>(
+      `/repos/${OWNER}/${REPO}/git/commits`,
+      token,
+      { method: 'POST', body: { message, tree: tree.sha, parents: [head.object.sha] } },
+    );
+
+    try {
+      await ghFetch(`/repos/${OWNER}/${REPO}/git/refs/heads/${BRANCH}`, token, {
+        method: 'PATCH',
+        body: { sha: commit.sha, force: false },
+      });
+      return commit;
+    } catch (err) {
+      const retryable = err instanceof GitHubError && (err.status === 409 || err.status === 422);
+      if (!retryable || attempt === 2) throw err;
+      head = await getHead();
+    }
+  }
+  throw new Error('保存失败：重试次数已用完');
 }
