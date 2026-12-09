@@ -340,6 +340,13 @@
   text-align: left;
 }
 
+.admin-article-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .admin-article-title {
   font-size: 15px;
   font-weight: 500;
@@ -349,6 +356,34 @@
 
 .admin-article-link:hover .admin-article-title {
   color: var(--accent-orange);
+}
+
+.admin-row-pending .admin-article-link {
+  cursor: default;
+}
+
+.admin-row-pending .admin-article-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.admin-row-pending .admin-article-link:hover .admin-article-title {
+  color: var(--text-muted);
+}
+
+.admin-pending-tag {
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: #d64545;
+  border: 1px solid #d64545;
+  border-radius: 999px;
+}
+
+.admin-pending-count {
+  font-size: 13px;
+  color: #d64545;
 }
 
 .admin-article-file {
@@ -420,7 +455,7 @@
 }
 
 .admin-col-actions {
-  width: 130px;
+  width: 188px;
 }
 
 .admin-row-actions {

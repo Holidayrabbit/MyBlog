@@ -21,6 +21,12 @@ const IMAGES_DIR = 'public/images';
 // 图片在站点中的访问前缀（vite base 为 /MyBlog/）
 const IMAGE_BASE = `${import.meta.env.BASE_URL}images`.replace(/\/$/, '');
 
+const DEV_PREVIEW_TOKEN = 'dev-preview';
+
+function isDevPreview(token: string): boolean {
+  return import.meta.env.DEV && token === DEV_PREVIEW_TOKEN;
+}
+
 // ============ 基础请求 ============
 
 export class GitHubError extends Error {
@@ -214,7 +220,34 @@ export interface AdminArticle {
  * 拉取文章目录及各文件内容，按日期倒序。
  * 注意：Contents API 的目录列表不返回文件内容，需按 raw 媒体类型逐个获取。
  */
+async function listLocalAdminArticles(): Promise<AdminArticle[]> {
+  const response = await fetch(`${import.meta.env.BASE_URL}articles.json`);
+  if (!response.ok) throw new GitHubError(response.status, '无法读取本地文章列表');
+  const index = (await response.json()) as Array<{ filename: string }>;
+  const articles = await Promise.all(
+    index
+      .filter((item) => typeof item.filename === 'string' && item.filename.endsWith('.md'))
+      .map(async (item) => {
+        const fileResponse = await fetch(
+          `${import.meta.env.BASE_URL}articles/${encodeURIComponent(item.filename)}`,
+        );
+        if (!fileResponse.ok) throw new GitHubError(fileResponse.status, `无法读取 ${item.filename}`);
+        const raw = await fileResponse.text();
+        const { frontmatter } = parseArticleFile(raw);
+        return {
+          filename: item.filename,
+          sha: 'local',
+          size: raw.length,
+          frontmatter,
+          content: raw,
+        };
+      }),
+  );
+  return articles.sort((a, b) => (b.frontmatter.date || '').localeCompare(a.frontmatter.date || ''));
+}
+
 export async function listAdminArticles(token: string): Promise<AdminArticle[]> {
+  if (isDevPreview(token)) return listLocalAdminArticles();
   const files = await ghFetch<ContentInfo[]>(
     `/repos/${OWNER}/${REPO}/contents/${ARTICLES_DIR}?ref=${BRANCH}`,
     token,
@@ -282,7 +315,7 @@ export async function saveArticleCommit(
   token: string,
   params: SaveArticleParams,
 ): Promise<{ sha: string; html_url: string }> {
-  if (import.meta.env.DEV && token === 'dev-preview') {
+  if (isDevPreview(token)) {
     throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
   }
   const imageCount = params.images?.length ?? 0;
@@ -353,89 +386,88 @@ export interface DeleteArticleItem {
   title?: string;
 }
 
+function deletionCommitMessage(items: DeleteArticleItem[], imageCount: number): string {
+  if (items.length === 1) {
+    const titleText = items[0].title || items[0].filename;
+    return imageCount > 0
+      ? `chore: 删除文章《${titleText}》及 ${imageCount} 张图片`
+      : `chore: 删除文章《${titleText}》`;
+  }
+  return imageCount > 0
+    ? `chore: 批量删除 ${items.length} 篇文章及 ${imageCount} 张图片`
+    : `chore: 批量删除 ${items.length} 篇文章`;
+}
+
+/** 文章 markdown，以及它的图片目录（以 / 结尾，提交时再展开成文件）。 */
+function articleDeletionMarkers(filename: string): string[] {
+  const articleId = filename.replace(/\.md$/, '');
+  return [`${ARTICLES_DIR}/${filename}`, `${IMAGES_DIR}/${articleId}/`];
+}
+
 /**
- * 删除一或多篇文章，并把各自图片目录 public/images/<articleId>/ 下的图片一并删除，
- * 全部放进**同一个 commit**（只触发一次部署）。
- *
- * Git Trees API 中把条目的 sha 置为 null 即表示删除该路径（需确保文件当前存在）。
- * 注意：即使走删除，mode/type 也必须照常提供，缺失会被 GitHub 以 422 拒绝。
+ * 算出待删除路径和 commit 说明，不推进分支。
+ * 真正删除放进 commitRepoFiles，和其它模块的修改合成一个 commit。
+ * 本地预览只返回 markdown 和图片目录标记，不访问 GitHub。
  */
-export async function deleteAdminArticles(
+export async function planArticleDeletions(
   token: string,
   items: DeleteArticleItem[],
-): Promise<void> {
-  if (items.length === 0) return;
-  if (import.meta.env.DEV && token === 'dev-preview') {
-    throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
+): Promise<{ deletions: string[]; message: string }> {
+  if (items.length === 0) return { deletions: [], message: 'chore: 删除文章' };
+  if (isDevPreview(token)) {
+    return {
+      deletions: items.flatMap((item) => articleDeletionMarkers(item.filename)),
+      message: deletionCommitMessage(items, 0),
+    };
   }
 
-  // 收集全部待删除路径：各文章的 md + 其图片目录下的文件
-  const paths: string[] = [];
+  const deletions: string[] = [];
+  let imageCount = 0;
   for (const item of items) {
-    paths.push(`${ARTICLES_DIR}/${item.filename}`);
+    deletions.push(`${ARTICLES_DIR}/${item.filename}`);
     const articleId = item.filename.replace(/\.md$/, '');
-    // 列出图片目录下的文件（目录不存在 = 无图片，404 视为正常）
     try {
       const imageFiles = await ghFetch<ContentInfo[]>(
         `/repos/${OWNER}/${REPO}/contents/${IMAGES_DIR}/${encodeURIComponent(articleId)}?ref=${BRANCH}`,
         token,
       );
-      paths.push(...imageFiles.filter(f => f.type === 'file').map(f => f.path));
+      const paths = imageFiles.filter((file) => file.type === 'file').map((file) => file.path);
+      imageCount += paths.length;
+      deletions.push(...paths);
     } catch (err) {
       if (!(err instanceof GitHubError && err.status === 404)) throw err;
     }
   }
+  return { deletions, message: deletionCommitMessage(items, imageCount) };
+}
 
-  const imageCount = paths.length - items.length;
-  let message: string;
-  if (items.length === 1) {
-    const titleText = items[0].title || items[0].filename;
-    message =
-      imageCount > 0
-        ? `chore: 删除文章《${titleText}》及 ${imageCount} 张图片`
-        : `chore: 删除文章《${titleText}》`;
-  } else {
-    message =
-      imageCount > 0
-        ? `chore: 批量删除 ${items.length} 篇文章及 ${imageCount} 张图片`
-        : `chore: 批量删除 ${items.length} 篇文章`;
-  }
+function encodeRepoPath(path: string): string {
+  return path.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+}
 
-  const getHead = () =>
-    ghFetch<{ object: { sha: string } }>(`/repos/${OWNER}/${REPO}/git/ref/heads/${BRANCH}`, token);
-
-  let head = await getHead();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const headCommit = await ghFetch<{ tree: { sha: string } }>(
-      `/repos/${OWNER}/${REPO}/git/commits/${head.object.sha}`,
-      token,
-    );
-    const tree = await ghFetch<{ sha: string }>(`/repos/${OWNER}/${REPO}/git/trees`, token, {
-      method: 'POST',
-      body: {
-        base_tree: headCommit.tree.sha,
-        tree: paths.map(path => ({ path, mode: '100644', type: 'blob', sha: null })),
-      },
-    });
-    const commit = await ghFetch<{ sha: string; html_url: string }>(
-      `/repos/${OWNER}/${REPO}/git/commits`,
-      token,
-      { method: 'POST', body: { message, tree: tree.sha, parents: [head.object.sha] } },
-    );
-
+/**
+ * 把删除标记展开成文件路径。以 / 结尾的是目录：列出其中的文件，目录不存在则跳过。
+ * Git Trees API 不能直接删目录，只能把每个文件的 sha 置为 null。
+ */
+async function resolveDeletionPaths(token: string, deletions: string[]): Promise<string[]> {
+  const resolved: string[] = [];
+  for (const entry of deletions) {
+    if (!entry.endsWith('/')) {
+      resolved.push(entry);
+      continue;
+    }
+    const dir = entry.replace(/\/+$/, '');
     try {
-      await ghFetch(`/repos/${OWNER}/${REPO}/git/refs/heads/${BRANCH}`, token, {
-        method: 'PATCH',
-        body: { sha: commit.sha, force: false },
-      });
-      return;
+      const listed = await ghFetch<ContentInfo[]>(
+        `/repos/${OWNER}/${REPO}/contents/${encodeRepoPath(dir)}?ref=${BRANCH}`,
+        token,
+      );
+      resolved.push(...listed.filter((file) => file.type === 'file').map((file) => file.path));
     } catch (err) {
-      const retryable = err instanceof GitHubError && (err.status === 409 || err.status === 422);
-      if (!retryable || attempt === 2) throw err;
-      head = await getHead();
+      if (!(err instanceof GitHubError && err.status === 404)) throw err;
     }
   }
-  throw new Error('删除失败：重试次数已用完');
+  return [...new Set(resolved)];
 }
 
 export interface DeployRun {
@@ -469,14 +501,12 @@ export interface RepoFile {
   encoding: 'utf-8' | 'base64';
 }
 
-const DEV_PREVIEW_TOKEN = 'dev-preview';
-
 /**
  * 读取仓库里的文本文件（main 分支）。
  * 开发服务器带 ?preview=1 时不访问 GitHub，直接读本地 public 文件。
  */
 export async function readRepoFile(token: string, path: string): Promise<string> {
-  if (import.meta.env.DEV && token === DEV_PREVIEW_TOKEN) {
+  if (isDevPreview(token)) {
     const rel = path.replace(/^public\//, '');
     const response = await fetch(`${import.meta.env.BASE_URL}${rel}`);
     if (!response.ok) throw new GitHubError(response.status, `无法读取 ${path}`);
@@ -486,18 +516,25 @@ export async function readRepoFile(token: string, path: string): Promise<string>
 }
 
 /**
- * 把若干文件放进同一个 commit 并推进 main。
- * 文章保存走 saveArticleCommit，这里给学术 / 项目 / 简历 / 导航（以及随手上传的图标）用。
+ * 把写入和删除放进同一个 commit 并推进 main。
+ * deletions 里以 / 结尾的路径是目录，会展开成其中的文件。
+ * 同一路径又写又删时保留写入（例如删掉旧文章后又新建同名文件）。
+ * sha 为 null 表示删除；mode 和 type 仍要带上，否则 GitHub 会以 422 拒绝。
  */
 export async function commitRepoFiles(
   token: string,
   message: string,
   files: RepoFile[],
+  deletions: string[] = [],
 ): Promise<{ sha: string; html_url: string }> {
-  if (files.length === 0) throw new Error('没有要提交的文件');
-  if (import.meta.env.DEV && token === DEV_PREVIEW_TOKEN) {
+  if (files.length === 0 && deletions.length === 0) throw new Error('没有要提交的变更');
+  if (isDevPreview(token)) {
     throw new GitHubError(0, '这是本地预览，不会写入 GitHub。登录后保存才会提交到仓库。');
   }
+
+  const writePaths = new Set(files.map((file) => file.path));
+  const deletePaths = (await resolveDeletionPaths(token, deletions)).filter((path) => !writePaths.has(path));
+  if (files.length === 0 && deletePaths.length === 0) throw new Error('没有要提交的变更');
 
   const getHead = () =>
     ghFetch<{ object: { sha: string } }>(`/repos/${OWNER}/${REPO}/git/ref/heads/${BRANCH}`, token);
@@ -509,13 +546,16 @@ export async function commitRepoFiles(
       token,
     );
 
-    const entries: Array<{ path: string; mode: string; type: string; sha: string }> = [];
+    const entries: Array<{ path: string; mode: string; type: string; sha: string | null }> = [];
     for (const file of files) {
       const blob = await ghFetch<{ sha: string }>(`/repos/${OWNER}/${REPO}/git/blobs`, token, {
         method: 'POST',
         body: { content: file.content, encoding: file.encoding },
       });
       entries.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    for (const path of deletePaths) {
+      entries.push({ path, mode: '100644', type: 'blob', sha: null });
     }
 
     const tree = await ghFetch<{ sha: string }>(`/repos/${OWNER}/${REPO}/git/trees`, token, {

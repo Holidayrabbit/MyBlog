@@ -8,14 +8,16 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import {
-  deleteAdminArticles,
   getLatestDeploy,
   listAdminArticles,
+  planArticleDeletions,
 } from '../../utils/githubApi';
 import type { AdminArticle, DeployRun, GitHubUser } from '../../utils/githubApi';
 import { GitHubError } from '../../utils/githubApi';
+import { useRegisterDraft } from './draftContext';
 
 interface AdminDashboardProps {
   token: string;
@@ -59,15 +61,19 @@ function DeployChip({ run }: { run: DeployRun | null }) {
   );
 }
 
+interface PendingArticleDeletion {
+  filename: string;
+  title: string;
+}
+
 const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, onNew, onLogout, embedded = false }) => {
   const [articles, setArticles] = useState<AdminArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
   const [deploy, setDeploy] = useState<DeployRun | null>(null);
   const [deploying, setDeploying] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Map<string, PendingArticleDeletion>>(new Map());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,9 +81,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
     try {
       const list = await listAdminArticles(token);
       setArticles(list);
-      // 列表刷新后丢掉已不存在的选中项（删除/重命名后保持选择集干净）
+      // 列表刷新后丢掉已不存在的选中项和待删除项（文件已经不在仓库里）
       const names = new Set(list.map(article => article.filename));
       setSelected(prev => new Set([...prev].filter(filename => names.has(filename))));
+      setPendingDelete(prev => {
+        const next = new Map([...prev].filter(([filename]) => names.has(filename)));
+        return next.size === prev.size ? prev : next;
+      });
     } catch (err) {
       setError(err instanceof GitHubError ? err.message : '加载文章列表失败');
     } finally {
@@ -108,48 +118,69 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
     };
   }, [token, deploying, embedded]);
 
-  const handleDelete = async (article: AdminArticle) => {
-    const title = article.frontmatter.title || article.filename;
-    if (!window.confirm(`确定删除文章《${title}》吗？\n\n文章及其图片目录会被一起删除（一个 commit）并触发重新部署，可用 git 历史恢复。`)) {
-      return;
-    }
-    setDeleting(article.filename);
-    try {
-      await deleteAdminArticles(token, [{ filename: article.filename, title }]);
-      await load();
-    } catch (err) {
-      setError(err instanceof GitHubError ? err.message : '删除失败');
-    } finally {
-      setDeleting(null);
-    }
+  const markPending = (targets: AdminArticle[]) => {
+    setPendingDelete(prev => {
+      const next = new Map(prev);
+      for (const article of targets) {
+        next.set(article.filename, {
+          filename: article.filename,
+          title: article.frontmatter.title || article.filename,
+        });
+      }
+      return next;
+    });
+    setSelected(new Set());
   };
 
-  const handleBatchDelete = async () => {
-    const targets = articles.filter(article => selected.has(article.filename));
-    if (targets.length === 0 || batchDeleting) return;
+  const handleDelete = (article: AdminArticle) => {
+    if (pendingDelete.has(article.filename)) return;
+    const title = article.frontmatter.title || article.filename;
+    if (!window.confirm(`确定把《${title}》标为待删除吗？\n\n文章和它的图片目录会在点击顶部「保存全部」时一起删除。在此之前可以撤销，现在不会提交。`)) {
+      return;
+    }
+    markPending([article]);
+  };
+
+  const handleBatchDelete = () => {
+    const targets = articles.filter(
+      article => selected.has(article.filename) && !pendingDelete.has(article.filename),
+    );
+    if (targets.length === 0) return;
     const names = targets.map(article => article.frontmatter.title || article.filename);
     const preview =
       names.length <= 8 ? names.join('、') : `${names.slice(0, 8).join('、')} 等 ${names.length} 篇`;
-    if (!window.confirm(`确定删除选中的 ${targets.length} 篇文章吗？\n\n${preview}\n\n文章及其图片目录会被一起删除（一个 commit）并触发重新部署，可用 git 历史恢复。`)) {
+    if (!window.confirm(`确定把选中的 ${targets.length} 篇文章标为待删除吗？\n\n${preview}\n\n这些文章和它们的图片目录会在点击顶部「保存全部」时一起删除。在此之前可以撤销，现在不会提交。`)) {
       return;
     }
-    setBatchDeleting(true);
-    try {
-      await deleteAdminArticles(
-        token,
-        targets.map(article => ({
-          filename: article.filename,
-          title: article.frontmatter.title || article.filename,
-        })),
-      );
-      setSelected(new Set());
-      await load();
-    } catch (err) {
-      setError(err instanceof GitHubError ? err.message : '批量删除失败');
-    } finally {
-      setBatchDeleting(false);
-    }
+    markPending(targets);
   };
+
+  const undoDelete = (filename: string) => {
+    setPendingDelete(prev => {
+      if (!prev.has(filename)) return prev;
+      const next = new Map(prev);
+      next.delete(filename);
+      return next;
+    });
+  };
+
+  useRegisterDraft({
+    id: 'articles',
+    dirty: pendingDelete.size > 0,
+    collect: async () => {
+      const items = [...pendingDelete.values()];
+      if (items.length === 0) {
+        return { files: [], deletions: [], label: '文章', message: 'chore: 删除文章' };
+      }
+      const planned = await planArticleDeletions(token, items);
+      const label = items.length === 1 ? `文章《${items[0].title}》` : '文章';
+      return { files: [], deletions: planned.deletions, label, message: planned.message };
+    },
+    markSaved: () => {
+      setPendingDelete(new Map());
+      void load();
+    },
+  });
 
   const toggleSelected = (filename: string) => {
     setSelected(prev => {
@@ -164,6 +195,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
   };
 
   const allSelected = articles.length > 0 && selected.size === articles.length;
+  const deletableCount = articles.filter(
+    article => selected.has(article.filename) && !pendingDelete.has(article.filename),
+  ).length;
 
   const handlePreview = (article: AdminArticle) => {
     const id = article.filename.replace(/\.md$/, '');
@@ -176,6 +210,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
         <div className="admin-toolbar-left">
           <h1 className="admin-title">文章管理</h1>
           <span className="admin-count">{articles.length} 篇</span>
+          {pendingDelete.size > 0 && (
+            <>
+              <span className="admin-pending-count">{pendingDelete.size} 篇待删除</span>
+              <button type="button" className="admin-btn" onClick={() => setPendingDelete(new Map())}>
+                <Undo2 size={15} />
+                撤销全部
+              </button>
+            </>
+          )}
         </div>
         <div className="admin-toolbar-right">
           {!embedded && <DeployChip run={deploy} />}
@@ -214,22 +257,28 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
         <div className="admin-batch-bar">
           <span className="admin-batch-count">已选 {selected.size} 篇</span>
           <div className="admin-batch-actions">
-            <button className="admin-btn" onClick={() => setSelected(new Set())} disabled={batchDeleting}>
+            <button className="admin-btn" onClick={() => setSelected(new Set())}>
               取消选择
             </button>
-            <button className="admin-btn admin-btn-danger" onClick={handleBatchDelete} disabled={batchDeleting}>
-              {batchDeleting ? <Loader2 size={15} className="admin-spin" /> : <Trash2 size={15} />}
+            <button className="admin-btn admin-btn-danger" onClick={handleBatchDelete} disabled={deletableCount === 0}>
+              <Trash2 size={15} />
               删除所选
             </button>
           </div>
         </div>
       )}
 
+      {pendingDelete.size > 0 && (
+        <p className="admin-field-hint">
+          待删除的文章还在仓库里。点顶部「保存全部」后才会连同图片目录一起删掉，在此之前可以撤销。
+        </p>
+      )}
+
       <div className="admin-card">
         {loading ? (
           <div className="admin-loading">
             <Loader2 size={20} className="admin-spin" />
-            正在从 GitHub 加载文章...
+            正在加载文章...
           </div>
         ) : articles.length === 0 ? (
           <div className="admin-empty">
@@ -261,21 +310,34 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
               </tr>
             </thead>
             <tbody>
-              {articles.map(article => (
-                <tr key={article.filename}>
+              {articles.map(article => {
+                const pending = pendingDelete.has(article.filename);
+                const title = article.frontmatter.title || article.filename;
+                return (
+                <tr key={article.filename} className={pending ? 'admin-row-pending' : undefined}>
                   <td className="admin-col-check">
                     <input
                       type="checkbox"
                       className="admin-check"
                       checked={selected.has(article.filename)}
                       onChange={() => toggleSelected(article.filename)}
-                      disabled={batchDeleting}
-                      aria-label={`选择 ${article.frontmatter.title || article.filename}`}
+                      aria-label={`选择 ${title}`}
                     />
                   </td>
                   <td>
-                    <button className="admin-article-link" onClick={() => onEdit(article)} title={article.filename}>
-                      <span className="admin-article-title">{article.frontmatter.title || article.filename}</span>
+                    <button
+                      type="button"
+                      className="admin-article-link"
+                      onClick={() => {
+                        if (!pending) onEdit(article);
+                      }}
+                      title={pending ? '这篇文章待删除，撤销后才能编辑' : article.filename}
+                      aria-disabled={pending}
+                    >
+                      <span className="admin-article-heading">
+                        <span className="admin-article-title">{title}</span>
+                        {pending && <span className="admin-pending-tag">待删除</span>}
+                      </span>
                       <span className="admin-article-file">{article.filename}</span>
                     </button>
                   </td>
@@ -291,7 +353,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
                   </td>
                   <td className="admin-col-actions">
                     <div className="admin-row-actions">
-                      <button className="admin-btn admin-btn-icon" onClick={() => onEdit(article)} title="编辑">
+                      <button
+                        className="admin-btn admin-btn-icon"
+                        onClick={() => onEdit(article)}
+                        title={pending ? '待删除，撤销后才能编辑' : '编辑'}
+                        disabled={pending}
+                      >
                         <Pencil size={15} />
                       </button>
                       <button
@@ -301,18 +368,30 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
                       >
                         <ExternalLink size={15} />
                       </button>
-                      <button
-                        className="admin-btn admin-btn-icon admin-btn-danger"
-                        onClick={() => handleDelete(article)}
-                        disabled={deleting === article.filename || batchDeleting}
-                        title="删除"
-                      >
-                        {deleting === article.filename ? <Loader2 size={15} className="admin-spin" /> : <Trash2 size={15} />}
-                      </button>
+                      {pending ? (
+                        <button
+                          type="button"
+                          className="admin-btn"
+                          onClick={() => undoDelete(article.filename)}
+                          title="撤销删除"
+                        >
+                          <Undo2 size={15} />
+                          撤销
+                        </button>
+                      ) : (
+                        <button
+                          className="admin-btn admin-btn-icon admin-btn-danger"
+                          onClick={() => handleDelete(article)}
+                          title="标为待删除"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
