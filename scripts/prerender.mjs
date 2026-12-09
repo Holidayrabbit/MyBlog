@@ -118,15 +118,15 @@ function collectRoutes() {
   }
   const articles = JSON.parse(fs.readFileSync(articlesPath, 'utf-8'));
   const routes = [
-    { route: '/', file: 'index.html', expect: ['.article-card', '.nav-card'] },
-    { route: '/articles/', file: 'articles/index.html', expect: '.article-item' },
+    { route: '/', file: 'index.html', expect: ['.article-row', '.nav-row'] },
+    { route: '/articles/', file: 'articles/index.html', expect: '.article-row' },
     ...articles.map((article) => ({
       route: `/articles/${article.id}/`,
       file: `articles/${article.id}/index.html`,
       expect: '.article-content',
     })),
-    { route: '/academic/', file: 'academic/index.html', expect: '.academic-card' },
-    { route: '/projects/', file: 'projects/index.html', expect: '.project-card' },
+    { route: '/academic/', file: 'academic/index.html', expect: '.academic-entry' },
+    { route: '/projects/', file: 'projects/index.html', expect: '.project-row' },
     { route: '/resume/', file: 'resume/index.html', expect: '.profile-layout' },
   ];
   return routes;

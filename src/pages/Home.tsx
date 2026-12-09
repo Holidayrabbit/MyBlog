@@ -38,37 +38,39 @@ const Home: React.FC = () => {
 
       <section className="latest-articles">
         <h2 className="section-title">{t('latestArticles')}</h2>
-        <div className="articles-grid">
-          {loading ? (
-            <div className="loading">正在加载最新文章...</div>
-          ) : error ? (
-            <div className="error">加载文章失败: {error}</div>
-          ) : articles.length > 0 ? (
-            articles.map((article) => (
-              <article key={article.id} className="article-card">
-                <h3 className="article-title">{article.title}</h3>
-                <p className="article-date">{article.date}</p>
-                <p className="article-excerpt">{article.excerpt}</p>
-                <Link
-                  to={`/articles/${article.id}`}
-                  className="read-more"
-                  onMouseEnter={() => {
-                    prefetchRoute('article');
-                    void fetchArticleContent(article.filename);
-                  }}
-                  onFocus={() => {
-                    prefetchRoute('article');
-                    void fetchArticleContent(article.filename);
-                  }}
-                >
-                  {`${t('readMore')} →`}
-                </Link>
+        {loading ? (
+          <div className="loading">正在加载最新文章...</div>
+        ) : error ? (
+          <div className="error">加载文章失败: {error}</div>
+        ) : articles.length > 0 ? (
+          <div className="article-rows">
+            {articles.map((article) => (
+              <article key={article.id} className="article-row">
+                <time className="article-date" dateTime={article.dateSort}>{article.date}</time>
+                <div className="article-row-body">
+                  <h3 className="article-title">
+                    <Link
+                      to={`/articles/${article.id}`}
+                      onMouseEnter={() => {
+                        prefetchRoute('article');
+                        void fetchArticleContent(article.filename);
+                      }}
+                      onFocus={() => {
+                        prefetchRoute('article');
+                        void fetchArticleContent(article.filename);
+                      }}
+                    >
+                      {article.title}
+                    </Link>
+                  </h3>
+                  <p className="article-excerpt">{article.excerpt}</p>
+                </div>
               </article>
-            ))
-          ) : (
-            <div className="no-articles">暂无文章</div>
-          )}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="no-articles">暂无文章</div>
+        )}
       </section>
 
       <section className="site-navigation">
@@ -76,28 +78,31 @@ const Home: React.FC = () => {
         {navError ? (
           <div className="error">{`加载导航失败: ${navError}`}</div>
         ) : (
-          navigation?.groups.map((group) => (
-            <div key={group.key} className="nav-group">
-              <h3 className="nav-group-title">{group.name[lang]}</h3>
-              <div className="nav-grid">
-                {group.links.map((link) => (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="nav-card"
-                  >
-                    <h3 className="nav-card-title">
-                      <NavLogo logo={link.logo} tone={link.logoTone} />
-                      {link.name}
-                    </h3>
-                    <p className="nav-card-desc">{link.desc[lang]}</p>
-                  </a>
-                ))}
+          <div className="nav-columns">
+            {navigation?.groups.map((group) => (
+              <div key={group.key} className="nav-group">
+                <h3 className="nav-group-title">{group.name[lang]}</h3>
+                <ul className="nav-list">
+                  {group.links.map((link) => (
+                    <li key={link.url}>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="nav-row"
+                      >
+                        <span className="nav-row-name">
+                          <NavLogo logo={link.logo} tone={link.logoTone} />
+                          {link.name}
+                        </span>
+                        <span className="nav-row-desc">{link.desc[lang]}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </section>
     </div>

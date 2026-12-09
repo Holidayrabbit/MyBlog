@@ -1,6 +1,5 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, Github } from 'lucide-react';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useSiteContent } from '../hooks/useSiteContent';
 
@@ -20,43 +19,41 @@ const Projects: React.FC = () => {
 
   return (
     <div className="container">
-      <div className="projects-grid">
+      <div className="project-rows">
         {data.projects.map((project) => (
-          <div key={project.id} className="project-card">
-            <div className="project-header">
+          <article key={project.id} className="project-row">
+            <div className="project-main">
               <h3 className="project-name">{project.name}</h3>
               <div className="project-links">
                 {project.url !== '#' && (
-                  <a 
-                    href={project.url} 
-                    target="_blank" 
+                  <a
+                    href={project.url}
+                    target="_blank"
                     rel="noopener noreferrer"
                     className="project-link"
-                    title={t('viewProject')}
                   >
-                    <ExternalLink size={18} />
+                    {`${t('viewProject')} ↗`}
                   </a>
                 )}
-                <a 
-                  href={project.github} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="project-link"
-                  title={t('viewCode')}
-                >
-                  <Github size={18} />
-                </a>
+                {project.github !== '#' && (
+                  <a
+                    href={project.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="project-link"
+                  >
+                    {`${t('viewCode')} ↗`}
+                  </a>
+                )}
               </div>
             </div>
-            
-            <p className="project-description">{project.description}</p>
-            
-            <div className="project-tags">
-              {project.tags.map((tag) => (
-                <span key={tag} className="project-tag">{tag}</span>
-              ))}
+            <div className="project-body">
+              <p className="project-description">{project.description}</p>
+              {project.tags.length > 0 && (
+                <p className="dot-tags">{project.tags.join(' · ')}</p>
+              )}
             </div>
-          </div>
+          </article>
         ))}
       </div>
     </div>

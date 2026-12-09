@@ -45,12 +45,14 @@ const Academic: React.FC = () => {
           <h2 className="section-title">{t('publishedPapers')}</h2>
           <div className="academic-list">
             {papers.map((paper) => (
-              <article key={paper.url} className="academic-card">
+              <article key={paper.url} className="academic-entry">
                 <h3>
                   <a href={paper.url} target="_blank" rel="noopener noreferrer">{paper.title}</a>
                 </h3>
-                <AuthorList authors={paper.authors} equalLabel={t('equalContribution')} />
-                <p className="academic-note">{`* ${t('equalContribution')}`}</p>
+                <div className="academic-byline">
+                  <AuthorList authors={paper.authors} equalLabel={t('equalContribution')} />
+                  <p className="academic-note">{`* ${t('equalContribution')}`}</p>
+                </div>
                 <p className="academic-meta">
                   <a href={paper.url} target="_blank" rel="noopener noreferrer">{paper.urlLabel}</a>
                   <span>{` · ${paper.category}`}</span>
@@ -62,7 +64,7 @@ const Academic: React.FC = () => {
                   )}
                 </p>
                 <p className="academic-status">{textOf(paper.status, lang)}</p>
-                <p>{textOf(paper.summary, lang)}</p>
+                <p className="academic-summary">{textOf(paper.summary, lang)}</p>
               </article>
             ))}
           </div>
@@ -72,14 +74,14 @@ const Academic: React.FC = () => {
           <h2 className="section-title">{t('researchProjects')}</h2>
           <div className="academic-list">
             {researchProjects.map((project) => (
-              <article key={textOf(project.title, 'en')} className="academic-card">
+              <article key={textOf(project.title, 'en')} className="academic-entry">
                 <h3>{textOf(project.title, lang)}</h3>
                 <p className="academic-meta">
                   <span>{project.period}</span>
                   <span>{` · ${textOf(project.role, lang)}`}</span>
                 </p>
                 <p className="academic-status">{textOf(project.status, lang)}</p>
-                <p>{textOf(project.summary, lang)}</p>
+                <p className="academic-summary">{textOf(project.summary, lang)}</p>
               </article>
             ))}
           </div>

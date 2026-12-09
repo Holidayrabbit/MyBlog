@@ -107,7 +107,8 @@
 .section-title {
   font-size: 32px;
   font-weight: 600;
-  margin-bottom: 32px;
+  margin-bottom: 0;
+  padding-bottom: 14px;
   color: var(--text-primary);
 }
 
@@ -159,8 +160,10 @@
 
 .stat-item {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
   font-size: 14px;
 }
 
@@ -169,31 +172,13 @@
 }
 
 .stat-label {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .stat-value {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-/* Cards */
-.article-card, .nav-card, .project-card {
-  background-color: var(--bg-secondary);
-  padding: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  transition: box-shadow 0.3s ease;
-}
-
-.article-card:hover, .nav-card:hover, .project-card:hover {
-  box-shadow: var(--shadow);
-}
-
-.nav-card {
-  text-decoration: none;
-  color: inherit;
-  display: block;
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: right;
 }
 
 /* Loading and Error States */
@@ -213,17 +198,11 @@
 
 .error {
   color: #dc3545;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  margin: 20px 0;
+  margin: 12px 0;
 }
 
 .no-articles {
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  margin: 20px 0;
+  margin: 12px 0;
 }
 
 /* Responsive Design */
