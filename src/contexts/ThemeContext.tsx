@@ -8,21 +8,25 @@ interface ThemeProviderProps {
 }
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem('theme');
-    const initialTheme = (saved as Theme) || 'light';
-    // 立即设置主题属性，避免初始渲染时样式失效
-    document.documentElement.setAttribute('data-theme', initialTheme);
-    return initialTheme;
-  });
+  // 首屏固定 light，和预渲染 HTML 里的图标一致。index.html 里的脚本会在绘制前
+  // 按 localStorage 设置 data-theme，所以深色用户不会先看到一整页浅色。
+  const [theme, setTheme] = useState<Theme>('light');
 
   useEffect(() => {
-    localStorage.setItem('theme', theme);
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark' || saved === 'light') {
+      setTheme(saved);
+      document.documentElement.setAttribute('data-theme', saved);
+    }
+  }, []);
 
   const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    setTheme(prev => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      localStorage.setItem('theme', next);
+      document.documentElement.setAttribute('data-theme', next);
+      return next;
+    });
   };
 
   return (

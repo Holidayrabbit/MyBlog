@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLatestArticles } from '../hooks/useArticles';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { fetchArticleContent } from '../utils/articles';
+import { prefetchRoute } from '../routePreload';
 import { navigationGroups, type Language } from '../data/navigation';
 
 const Home: React.FC = () => {
@@ -32,8 +34,19 @@ const Home: React.FC = () => {
                 <h3 className="article-title">{article.title}</h3>
                 <p className="article-date">{article.date}</p>
                 <p className="article-excerpt">{article.excerpt}</p>
-                <Link to={`/articles/${article.id}`} className="read-more">
-                  {t('readMore')} →
+                <Link
+                  to={`/articles/${article.id}`}
+                  className="read-more"
+                  onMouseEnter={() => {
+                    prefetchRoute('article');
+                    void fetchArticleContent(article.filename);
+                  }}
+                  onFocus={() => {
+                    prefetchRoute('article');
+                    void fetchArticleContent(article.filename);
+                  }}
+                >
+                  {`${t('readMore')} →`}
                 </Link>
               </article>
             ))

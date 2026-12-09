@@ -44,6 +44,13 @@ const resources = {
       academicActivities: 'Academic Activities',
       contact: 'Contact',
       comingSoon: 'Coming Soon',
+      toc: 'On this page',
+      prevArticle: 'Previous',
+      nextArticle: 'Next',
+      readingTime: '{{count}} min read',
+      articlePager: 'More articles',
+      equalContribution: 'Equal contribution',
+      academicContact: 'If you are interested in the research, you can reach me at:',
 
       // Projects page
       viewProject: 'View Project',
@@ -98,6 +105,13 @@ const resources = {
       academicActivities: '学术活动',
       contact: '联系方式',
       comingSoon: '敬请期待',
+      toc: '目录',
+      prevArticle: '上一篇',
+      nextArticle: '下一篇',
+      readingTime: '约 {{count}} 分钟阅读',
+      articlePager: '更多文章',
+      equalContribution: '共同一作',
+      academicContact: '如果您对我的研究感兴趣，欢迎通过以下方式联系我：',
 
       // Projects page
       viewProject: '查看项目',
@@ -116,7 +130,8 @@ i18n
   .use(initReactI18next)
   .init({
     resources,
-    lng: localStorage.getItem('language') || 'zh',
+    // 固定中文首屏，和预渲染 HTML 一致。用户语言由 PreferencesBootstrap 在 hydration 之后切换。
+    lng: 'zh',
     fallbackLng: 'zh',
     
     interpolation: {

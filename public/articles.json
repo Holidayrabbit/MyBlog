@@ -51,19 +51,6 @@
     "dateSort": "2026-02-21"
   },
   {
-    "id": "full-self-coding-intro",
-    "title": "Full Self Coding：让100个AI Agent并行为你写代码",
-    "date": "2026年2月12日",
-    "excerpt": "无需提示词、无需指令、无需计划，让100~1000个AI代理并行工作，自动解决代码库中的所有问题",
-    "tags": [
-      "开源",
-      "Docker",
-      "Agent"
-    ],
-    "filename": "full-self-coding-intro.md",
-    "dateSort": "2026-02-12"
-  },
-  {
     "id": "pi-agent-framework",
     "title": "π：极简主义者的Agent框架",
     "date": "2026年2月11日",

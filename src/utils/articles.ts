@@ -1,15 +1,19 @@
 import type { Article } from '../types';
+import { getArticlesSync, getContentSync, rememberArticles, rememberContent } from './siteData';
 
 /**
- * 获取所有文章数据
+ * 获取所有文章数据。预渲染页面已把索引注入 HTML，这时直接返回，不再闪加载态。
  */
 export async function fetchArticles(): Promise<Article[]> {
+  const cached = getArticlesSync();
+  if (cached) return cached;
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}articles.json`);
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
-    const articles = await response.json();
+    const articles = await response.json() as Article[];
+    rememberArticles(articles);
     return articles;
   } catch (error) {
     console.error('Failed to fetch articles:', error);
@@ -31,7 +35,8 @@ export async function fetchArticleById(id: string): Promise<Article | null> {
 }
 
 /**
- * 处理markdown内容：移除frontmatter和重复的h1标题
+ * 处理markdown内容：移除frontmatter和重复的h1标题。
+ * 与 scripts/lib/markdown.mjs 的 processMarkdownContent 保持一致。
  */
 function processMarkdownContent(content: string): string {
   // 移除frontmatter（如果存在）
@@ -60,15 +65,31 @@ function processMarkdownContent(content: string): string {
  * 获取文章内容（markdown）
  */
 export async function fetchArticleContent(filename: string): Promise<string> {
+  const cached = getContentSync(filename);
+  if (cached != null) return cached;
+
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}article-content.json`);
+    if (response.ok) {
+      const map = await response.json() as Record<string, string>;
+      const text = map[filename];
+      if (typeof text === 'string') {
+        rememberContent(filename, text);
+        return text;
+      }
+    }
+  } catch (error) {
+    console.error('Failed to fetch article-content.json:', error);
+  }
+
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}articles/${filename}`);
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
-    const rawContent = await response.text();
-    
-    // 处理内容：移除frontmatter和重复标题
-    return processMarkdownContent(rawContent);
+    const processed = processMarkdownContent(await response.text());
+    rememberContent(filename, processed);
+    return processed;
   } catch (error) {
     console.error('Failed to fetch article content:', error);
     return '';

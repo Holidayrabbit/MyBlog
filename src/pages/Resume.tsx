@@ -71,7 +71,7 @@ const Resume: React.FC = () => {
             <h1 className="profile-name">{T(profile.name)}</h1>
             <p className="profile-role">{T(profile.role)}</p>
           </div>
-          <p className="profile-location">📍 {T(profile.location)}</p>
+          <p className="profile-location">{`📍 ${T(profile.location)}`}</p>
           <a className="profile-email" href={`mailto:${profile.email}`}>
             {profile.email}
           </a>
@@ -83,7 +83,7 @@ const Resume: React.FC = () => {
             ))}
           </nav>
           <a className="profile-cv-btn" href={`${import.meta.env.BASE_URL}${profile.resumePdf}`} download>
-            📄 {t('downloadResume')}
+            {`📄 ${t('downloadResume')}`}
           </a>
         </aside>
 
@@ -119,7 +119,7 @@ const Resume: React.FC = () => {
               <ul className="profile-award-list">
                 {profile.awards.map((award, index) => (
                   <li key={index}>
-                    {award.year && <span className="award-year">{award.year} </span>}
+                    {award.year && <span className="award-year">{`${award.year} `}</span>}
                     {award.url ? (
                       <a href={award.url} target="_blank" rel="noopener noreferrer">{T(award.name)}</a>
                     ) : (

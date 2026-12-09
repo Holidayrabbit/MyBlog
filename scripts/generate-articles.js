@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import matter from 'gray-matter';
+import { processMarkdownContent } from './lib/markdown.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,35 +13,13 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const articlesDir = path.join(rootDir, 'public', 'articles');
 const outputFile = path.join(rootDir, 'public', 'articles.json');
+const contentFile = path.join(rootDir, 'public', 'article-content.json');
 
 /**
  * 从文件名生成文章ID
  */
 function generateIdFromFilename(filename) {
   return filename.replace('.md', '');
-}
-
-/**
- * 处理markdown内容：移除frontmatter和第一个h1标题
- */
-function processMarkdownContent(content) {
-  let processedContent = content;
-  
-  // 移除frontmatter（如果存在）
-  if (processedContent.startsWith('---')) {
-    const frontmatterEnd = processedContent.indexOf('---', 3);
-    if (frontmatterEnd !== -1) {
-      processedContent = processedContent.substring(frontmatterEnd + 3).replace(/^\s*\n/, '');
-    }
-  }
-  
-  // 移除第一个h1标题
-  processedContent = processedContent.replace(/^#\s+.+$/m, '');
-  
-  // 清理开头的空行
-  processedContent = processedContent.replace(/^\s*\n+/, '');
-  
-  return processedContent;
 }
 
 /**
@@ -176,9 +155,12 @@ function generateArticlesIndex() {
     
     console.log(`📄 找到 ${files.length} 篇文章:`);
     
-    // 处理每个文件
+    // 处理每个文件，并写出与页面渲染一致的正文，供预渲染注入和客户端读取
+    const contentMap = {};
     const articles = files.map(filename => {
       console.log(`   - ${filename}`);
+      const raw = fs.readFileSync(path.join(articlesDir, filename), 'utf-8');
+      contentMap[filename] = processMarkdownContent(raw);
       return processMarkdownFile(filename);
     });
     
@@ -187,8 +169,10 @@ function generateArticlesIndex() {
     
     // 写入JSON文件
     fs.writeFileSync(outputFile, JSON.stringify(articles, null, 2), 'utf-8');
+    fs.writeFileSync(contentFile, JSON.stringify(contentMap), 'utf-8');
     
     console.log(`✅ 文章索引已生成: ${outputFile}`);
+    console.log(`✅ 文章正文已生成: ${contentFile}`);
     console.log(`📊 统计信息:`);
     console.log(`   - 总文章数: ${articles.length}`);
     console.log(`   - 总标签数: ${new Set(articles.flatMap(a => a.tags)).size}`);

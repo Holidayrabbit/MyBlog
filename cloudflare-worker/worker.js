@@ -10,7 +10,9 @@
  *   3. 用户同意后 GitHub 带 code 回到 /callback
  *   4. Worker 用 code + client_secret 换 access_token
  *   5. 校验账号必须是仓库所有者本人（不是则直接拒绝）
- *   6. 302 回博客后台，token 通过 URL 参数带回（前端会立即存储并从地址栏清除）
+ *   6. 302 回博客。token 放在 URL fragment（#access_token=...），浏览器不会把它发给
+ *      服务器或写进 Referer。前端读完后立刻 replaceState 清掉。
+ *      查询串里的 token 只为了兼容还没更新的旧前端；本 Worker 不再写入查询串。
  *
  * 所有异常都会被捕获并带回博客登录页展示具体原因（不会出现 Cloudflare 1101 白屏），
  * 同时 console.error 记录堆栈，可在 Workers Logs 中查看。
@@ -31,10 +33,17 @@ function redirect(url) {
   return new Response(null, { status: 302, headers: { Location: url } });
 }
 
-function backToBlog(params) {
+function backToBlog(params, { fragment = false } = {}) {
   const target = new URL(SPA_REDIRECT);
+  const encoded = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    target.searchParams.set(key, value);
+    if (value != null && value !== '') encoded.set(key, String(value));
+  }
+  if (fragment) {
+    // fragment 不会出现在请求行、访问日志或 Referer 里
+    target.hash = encoded.toString();
+  } else {
+    target.search = encoded.toString();
   }
   return redirect(target.toString());
 }
@@ -79,10 +88,10 @@ async function handle(request, env) {
     // 用户在 GitHub 上点了拒绝
     if (!code) {
       const reason = url.searchParams.get('error_description') || 'GitHub 授权未完成';
-      return backToBlog({ oauth_error: reason });
+      return backToBlog({ oauth_error: reason }, { fragment: true });
     }
     if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
-      return backToBlog({ oauth_error: 'Worker 未配置 GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET 环境变量' });
+      return backToBlog({ oauth_error: 'Worker 未配置 GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET 环境变量' }, { fragment: true });
     }
 
     // 1. code 换 access_token（secret 只存在这里）
@@ -104,7 +113,7 @@ async function handle(request, env) {
     if (!tokenData.access_token) {
       return backToBlog({
         oauth_error: `换取 Token 失败：${tokenData.error_description || tokenData.error || '未知错误'}`,
-      });
+      }, { fragment: true });
     }
 
     // 2. 身份校验：只允许仓库所有者本人
@@ -123,10 +132,10 @@ async function handle(request, env) {
       );
     }
 
-    // 3. 带 token 回博客（前端立即存入 localStorage 并从地址栏清除）
+    // 3. 带 token 回博客。放在 fragment 里，前端立即存入 localStorage 并清掉地址栏。
     const back = { access_token: tokenData.access_token };
     if (state) back.oauth_state = state;
-    return backToBlog(back);
+    return backToBlog(back, { fragment: true });
   }
 
   return new Response('MyBlog OAuth Bridge\n\nGET /auth → 开始 GitHub 登录', {
@@ -142,7 +151,7 @@ export default {
       // 任何异常都记录堆栈并带回博客登录页展示，而不是 Cloudflare 1101 错误页
       console.error('OAuth bridge error:', err instanceof Error ? err.stack : err);
       const message = err instanceof Error ? err.message : String(err);
-      return backToBlog({ oauth_error: `Worker 内部错误：${message}` });
+      return backToBlog({ oauth_error: `Worker 内部错误：${message}` }, { fragment: true });
     }
   },
 };
