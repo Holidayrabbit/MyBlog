@@ -7,6 +7,14 @@
 Worker 全程只做三件事：跳转 GitHub 授权页、用 secret 换 token、校验登录账号必须是
 `Holidayrabbit` 本人后把 token 带回博客。**任何其他账号在 Worker 层就会被拒绝。**
 
+Token 放在回跳 URL 的 **fragment**（`/#access_token=...&oauth_state=...`），不放在查询串里。
+Fragment 不会发给 GitHub Pages，也不会出现在 Referer 里。前端仍兼容旧 Worker 写在
+`?access_token=` 里的 token。
+
+**重新部署 Worker 的顺序：** 先合并并等 GitHub Pages 发布包含新前端的站点，再把本目录的
+`worker.js` 部署到 Cloudflare。如果先部署 Worker、线上还是旧前端，旧前端只读查询串，
+登录会失败。这次改动**不会**修改 GitHub OAuth App 的 scope。
+
 ## 部署步骤（网页操作，约 10 分钟，无需装任何工具）
 
 ### 第 1 步：创建 Cloudflare Worker
@@ -53,8 +61,9 @@ Worker 全程只做三件事：跳转 GitHub 授权页、用 secret 换 token、
 
 ### 第 5 步：验证
 
-访问 `https://holidayrabbit.github.io/MyBlog/#/admin` → 应出现"使用 GitHub 登录"按钮 →
-点击后跳转 GitHub 授权 → 同意后自动回到后台并进入文章列表。
+访问 `https://holidayrabbit.github.io/MyBlog/admin` → 应出现"使用 GitHub 登录"按钮 →
+点击后跳转 GitHub 授权 → 同意后自动回到后台并进入文章列表。地址栏在落地的一瞬间可能出现
+`#access_token=...`，前端会立刻把它清掉；这个值不应出现在 `?access_token=` 查询串里。
 用其他 GitHub 账号授权会被 Worker 直接拒绝（403 页面提示账号不符）。
 
 ## 常见问题

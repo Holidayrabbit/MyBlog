@@ -5,6 +5,8 @@ import { Search, X } from 'lucide-react';
 import MiniSearch from 'minisearch';
 import { useArticles, useTags, useArticleStats } from '../hooks/useArticles';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { fetchArticleContent } from '../utils/articles';
+import { prefetchRoute } from '../routePreload';
 import type { Article } from '../types';
 
 interface SearchDoc {
@@ -144,17 +146,17 @@ const Articles: React.FC = () => {
                 <>
                   <div className="stat-item">
                     <span className="stat-icon">📝</span>
-                    <span className="stat-label">{t('totalArticles')}：</span>
-                    <span className="stat-value">{stats.totalArticles}篇</span>
+                    <span className="stat-label">{`${t('totalArticles')}：`}</span>
+                    <span className="stat-value">{`${stats.totalArticles}篇`}</span>
                   </div>
                   <div className="stat-item">
                     <span className="stat-icon">🏷️</span>
-                    <span className="stat-label">{t('totalTags')}：</span>
-                    <span className="stat-value">{stats.totalTags}个</span>
+                    <span className="stat-label">{`${t('totalTags')}：`}</span>
+                    <span className="stat-value">{`${stats.totalTags}个`}</span>
                   </div>
                   <div className="stat-item">
                     <span className="stat-icon">📅</span>
-                    <span className="stat-label">{t('lastUpdated')}：</span>
+                    <span className="stat-label">{`${t('lastUpdated')}：`}</span>
                     <span className="stat-value">{stats.latestUpdate}</span>
                   </div>
                 </>
@@ -169,10 +171,14 @@ const Articles: React.FC = () => {
 
 const ArticleCard: React.FC<{ article: Article }> = ({ article }) => {
   const { t } = useTranslation();
+  const warm = () => {
+    prefetchRoute('article');
+    void fetchArticleContent(article.filename);
+  };
   return (
     <article className="article-item">
       <h2 className="article-title">
-        <Link to={`/articles/${article.id}`}>{article.title}</Link>
+        <Link to={`/articles/${article.id}`} onMouseEnter={warm} onFocus={warm}>{article.title}</Link>
       </h2>
       <p className="article-date">{article.date}</p>
       <p className="article-excerpt">{article.excerpt}</p>
@@ -181,8 +187,8 @@ const ArticleCard: React.FC<{ article: Article }> = ({ article }) => {
           <span key={tag} className="tag">{tag}</span>
         ))}
       </div>
-      <Link to={`/articles/${article.id}`} className="read-more">
-        {t('readMore')} →
+      <Link to={`/articles/${article.id}`} className="read-more" onMouseEnter={warm} onFocus={warm}>
+        {`${t('readMore')} →`}
       </Link>
     </article>
   );

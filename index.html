@@ -5,8 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/linuxlogo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
-      // 兼容旧版 hash 路由链接（RSS 老订阅、历史分享）：/#/articles/x → /articles/x
+      // 绘制前套用已保存的主题，避免深色用户先看到一帧浅色。
+      // OAuth token 在 #access_token=... 里，不以 #/ 开头，这里不会把它当成旧路由。
       (function () {
+        try {
+          var theme = localStorage.getItem('theme');
+          if (theme === 'dark' || theme === 'light') {
+            document.documentElement.setAttribute('data-theme', theme);
+          }
+        } catch (e) {}
+        // 兼容旧版 hash 路由链接（RSS 老订阅、历史分享）：/#/articles/x → /articles/x
         var hash = location.hash;
         if (hash.indexOf('#/') === 0) {
           var root = location.pathname.indexOf('/MyBlog') === 0 ? '/MyBlog' : '';
@@ -16,6 +24,7 @@
     </script>
     <title>ZhaoQie's Blog</title>
     <meta name="description" content="ZhaoQie 的个人博客：分享 AI Agent、大模型与编程技术的实践与思考" />
+    <!-- 外壳默认指向首页。预渲染和客户端路由会改成当前页的 canonical / og:url。 -->
     <link rel="canonical" href="https://holidayrabbit.github.io/MyBlog/" />
 
     <!-- Open Graph / Twitter -->

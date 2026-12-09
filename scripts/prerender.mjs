@@ -8,9 +8,9 @@
 //   dist/{articles,academic,projects,resume}/  固定页面
 //   dist/404.html              SPA 兜底（admin 等未预渲染路由由它加载应用）
 //
-// 说明：应用入口是 createRoot().render()（非 hydrate），浏览器加载预渲染
-// 页面后 React 直接接管 #root，无 hydration 冲突；不执行 JS 的爬虫和
-// 社交抓取器则拿到完整内容与逐页 OG 标签。
+// 说明：已预渲染的页面用 hydrateRoot 挂到现有 DOM 上。每个 HTML 在 </head> 前
+// 注入 #prerender-data（文章索引，文章页再加正文），首屏渲染直接用这份数据，
+// 不会先画出「正在加载」。不执行 JS 的爬虫拿到正文和该页自己的 canonical / OG。
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -48,8 +48,10 @@ function startStaticServer() {
     if (urlPath.startsWith(BASE_PATH)) urlPath = urlPath.slice(BASE_PATH.length) || '/';
     let filePath = path.join(distDir, path.normalize(urlPath).replace(/^([.][.][/\\])+/, ''));
     if (!filePath.startsWith(distDir)) filePath = path.join(distDir, 'index.html');
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(distDir, 'index.html');
+    // 首页预渲染会覆盖 dist/index.html。还没生成的路由必须回退到事先保存的
+    // 空壳 404.html，否则会把首页 DOM 当成文章页去 hydrate，选择器永远等不到。
+    if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(distDir, '404.html');
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
     res.end(fs.readFileSync(filePath));
@@ -75,6 +77,28 @@ function resolveChrome() {
   );
 }
 
+function injectPrerenderData(html, route) {
+  const articles = JSON.parse(fs.readFileSync(path.join(distDir, 'articles.json'), 'utf-8'));
+  const payload = { articles };
+  const match = route.match(/^\/articles\/([^/]+)\/?$/);
+  if (match) {
+    const article = articles.find((item) => item.id === match[1]);
+    const contentPath = path.join(distDir, 'article-content.json');
+    if (article && fs.existsSync(contentPath)) {
+      const contentMap = JSON.parse(fs.readFileSync(contentPath, 'utf-8'));
+      if (typeof contentMap[article.filename] === 'string') {
+        payload.filename = article.filename;
+        payload.content = contentMap[article.filename];
+      }
+    }
+  }
+  // 正文里可能出现 </script>，必须转义，否则会提前结束脚本标签。
+  const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const tag = `<script type="application/json" id="prerender-data">${json}</script>`;
+  if (html.includes('id="prerender-data"')) return html;
+  return html.replace('</head>', `${tag}\n</head>`);
+}
+
 function collectRoutes() {
   const articlesPath = path.join(distDir, 'articles.json');
   if (!fs.existsSync(articlesPath)) {
@@ -82,16 +106,16 @@ function collectRoutes() {
   }
   const articles = JSON.parse(fs.readFileSync(articlesPath, 'utf-8'));
   const routes = [
-    { route: '/', file: 'index.html', expect: '#root' },
-    { route: '/articles/', file: 'articles/index.html', expect: '#root' },
+    { route: '/', file: 'index.html', expect: '.article-card' },
+    { route: '/articles/', file: 'articles/index.html', expect: '.article-item' },
     ...articles.map((article) => ({
       route: `/articles/${article.id}/`,
       file: `articles/${article.id}/index.html`,
       expect: '.article-content',
     })),
-    { route: '/academic/', file: 'academic/index.html', expect: '#root' },
-    { route: '/projects/', file: 'projects/index.html', expect: '#root' },
-    { route: '/resume/', file: 'resume/index.html', expect: '#root' },
+    { route: '/academic/', file: 'academic/index.html', expect: '.academic-card' },
+    { route: '/projects/', file: 'projects/index.html', expect: '.project-card' },
+    { route: '/resume/', file: 'resume/index.html', expect: '.profile-layout' },
   ];
   return routes;
 }
@@ -119,9 +143,28 @@ async function main() {
       try {
         await page.goto(target, { waitUntil: 'networkidle0', timeout: 30000 });
         await page.waitForSelector(expect, { timeout: 15000 });
-        // 等待文章内容/标题这类 effect 渲染稳定
-        await new Promise((r) => setTimeout(r, 500));
-        const html = await page.content();
+        await page.waitForFunction((selector) => {
+          const node = document.querySelector(selector);
+          if (!node) return false;
+          const text = node.innerText || '';
+          return text.trim().length > 0 && !text.includes('正在加载');
+        }, { timeout: 15000 }, expect);
+        await page.waitForFunction((expectedRoute) => {
+          const href = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
+          if (expectedRoute === '/') return /\/MyBlog\/?$/.test(href);
+          const slug = expectedRoute.replace(/^\//, '').replace(/\/$/, '');
+          return href.includes(slug);
+        }, { timeout: 15000 }, route);
+        // giscus 会在评论容器里插入 iframe，和 React 首屏（空容器）不一致
+        await page.evaluate(() => {
+          document.querySelectorAll('.comments-container').forEach((el) => {
+            el.innerHTML = '';
+          });
+          document.querySelectorAll('iframe.giscus-frame, script[src*="giscus.app"]').forEach((el) => {
+            el.remove();
+          });
+        });
+        const html = injectPrerenderData(await page.content(), route);
         const outPath = path.join(distDir, file);
         fs.mkdirSync(path.dirname(outPath), { recursive: true });
         fs.writeFileSync(outPath, html);

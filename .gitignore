@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 /dist
 /dist-ssr
+public/article-content.json
 *.local
 
 # Editor directories and files

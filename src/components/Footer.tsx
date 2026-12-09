@@ -10,7 +10,7 @@ const Footer: React.FC = () => {
     <footer className="footer">
       <div className="container">
         <p className="footer-text">
-          © {currentYear} ZhaoQie. {t('allRightsReserved')}.
+          {`© ${currentYear} ZhaoQie. ${t('allRightsReserved')}.`}
           <a
             href={`${import.meta.env.BASE_URL}rss.xml`}
             target="_blank"

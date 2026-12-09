@@ -1,9 +1,36 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageMeta } from '../hooks/usePageMeta';
+import {
+  academicActivities,
+  papers,
+  researchProjects,
+  type AcademicAuthor,
+} from '../data/academic';
+import type { Language, Text } from '../data/profile';
+
+function textOf(text: Text, lang: Language): string {
+  return typeof text === 'string' ? text : text[lang];
+}
+
+function AuthorList({ authors, equalLabel }: { authors: AcademicAuthor[]; equalLabel: string }) {
+  return (
+    <p className="academic-authors">
+      {authors.map((author, index) => (
+        <span key={author.name}>
+          {`${index > 0 ? ', ' : ''}${author.name}`}
+          {author.equalContribution && (
+            <sup className="academic-star" title={equalLabel}>*</sup>
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 const Academic: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang: Language = i18n.language.startsWith('zh') ? 'zh' : 'en';
 
   usePageMeta(t('academic'));
 
@@ -12,32 +39,60 @@ const Academic: React.FC = () => {
       <div className="academic-layout">
         <section className="academic-section">
           <h2 className="section-title">{t('publishedPapers')}</h2>
-          <div className="coming-soon">
-            <h3>{t('comingSoon')}</h3>
-            <p>学术论文正在整理中，即将发布</p>
+          <div className="academic-list">
+            {papers.map((paper) => (
+              <article key={paper.url} className="academic-card">
+                <h3>
+                  <a href={paper.url} target="_blank" rel="noopener noreferrer">{paper.title}</a>
+                </h3>
+                <AuthorList authors={paper.authors} equalLabel={t('equalContribution')} />
+                <p className="academic-note">{`* ${t('equalContribution')}`}</p>
+                <p className="academic-meta">
+                  <a href={paper.url} target="_blank" rel="noopener noreferrer">{paper.urlLabel}</a>
+                  <span>{` · ${paper.category}`}</span>
+                  <span>{` · ${paper.published}`}</span>
+                  <span>{` · v2 ${paper.updated}`}</span>
+                </p>
+                <p className="academic-status">{textOf(paper.status, lang)}</p>
+                <p>{textOf(paper.summary, lang)}</p>
+              </article>
+            ))}
           </div>
         </section>
 
         <section className="academic-section">
           <h2 className="section-title">{t('researchProjects')}</h2>
-          <div className="coming-soon">
-            <h3>{t('comingSoon')}</h3>
-            <p>研究项目信息正在整理中，即将发布</p>
+          <div className="academic-list">
+            {researchProjects.map((project) => (
+              <article key={textOf(project.title, 'en')} className="academic-card">
+                <h3>{textOf(project.title, lang)}</h3>
+                <p className="academic-meta">
+                  <span>{project.period}</span>
+                  <span>{` · ${textOf(project.role, lang)}`}</span>
+                </p>
+                <p className="academic-status">{textOf(project.status, lang)}</p>
+                <p>{textOf(project.summary, lang)}</p>
+              </article>
+            ))}
           </div>
         </section>
 
         <section className="academic-section">
           <h2 className="section-title">{t('academicActivities')}</h2>
-          <div className="coming-soon">
-            <h3>{t('comingSoon')}</h3>
-            <p>学术活动信息正在整理中，即将发布</p>
-          </div>
+          <ul className="academic-activity-list">
+            {academicActivities.map((activity) => (
+              <li key={`${activity.year}-${textOf(activity.name, 'en')}`}>
+                <span className="award-year">{activity.year}</span>
+                {textOf(activity.name, lang)}
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="contact-section">
           <h2 className="section-title">{t('contact')}</h2>
           <div className="contact-info">
-            <p>如果您对我的研究感兴趣，欢迎通过以下方式联系我：</p>
+            <p>{t('academicContact')}</p>
             <div className="contact-links">
               <a href="mailto:zhaoqie888@icloud.com" className="contact-link">
                 📧 Email: zhaoqie888@icloud.com

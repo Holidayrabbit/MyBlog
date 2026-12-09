@@ -6,6 +6,33 @@
   overflow: hidden;
   border: 1px solid var(--border-color);
   background-color: var(--bg-secondary);
+  --syn-fg: #383a42;
+  --syn-comment: #6a737d;
+  --syn-keyword: #a626a4;
+  --syn-string: #22863a;
+  --syn-function: #4078f2;
+  --syn-number: #986801;
+  --syn-operator: #0184bc;
+  --syn-class: #c18401;
+  --syn-builtin: #c18401;
+  --syn-property: #986801;
+  --syn-punctuation: #383a42;
+  --syn-line-highlight: rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme="dark"] .code-block-container {
+  --syn-fg: #abb2bf;
+  --syn-comment: #7f848e;
+  --syn-keyword: #c678dd;
+  --syn-string: #98c379;
+  --syn-function: #61afef;
+  --syn-number: #d19a66;
+  --syn-operator: #56b6c2;
+  --syn-class: #e5c07b;
+  --syn-builtin: #e5c07b;
+  --syn-property: #d19a66;
+  --syn-punctuation: #abb2bf;
+  --syn-line-highlight: rgba(255, 255, 255, 0.08);
 }
 
 /* 代码块顶部工具栏 */
@@ -57,6 +84,76 @@
 
 .code-block-copy-btn svg {
   flex-shrink: 0;
+}
+
+.code-block-body.with-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.code-gutter {
+  padding: 16px 8px 16px 12px;
+  text-align: right;
+  color: var(--syn-comment);
+  font-family: Monaco, Menlo, 'Ubuntu Mono', monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.code-gutter span {
+  display: block;
+}
+
+.code-block-container .hl-code,
+.code-block-container pre {
+  font-family: Monaco, Menlo, 'Ubuntu Mono', monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--syn-fg);
+  background: transparent;
+  white-space: pre;
+}
+
+.code-block-container .token.comment,
+.code-block-container .token.prolog,
+.code-block-container .token.doctype,
+.code-block-container .token.cdata {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+.code-block-container .token.punctuation { color: var(--syn-punctuation); }
+.code-block-container .token.property,
+.code-block-container .token.attr-name { color: var(--syn-property); }
+.code-block-container .token.tag,
+.code-block-container .token.deleted,
+.code-block-container .token.keyword,
+.code-block-container .token.atrule,
+.code-block-container .token.important { color: var(--syn-keyword); }
+.code-block-container .token.boolean,
+.code-block-container .token.number,
+.code-block-container .token.constant,
+.code-block-container .token.symbol { color: var(--syn-number); }
+.code-block-container .token.selector,
+.code-block-container .token.string,
+.code-block-container .token.char,
+.code-block-container .token.inserted,
+.code-block-container .token.attr-value,
+.code-block-container .token.regex { color: var(--syn-string); }
+.code-block-container .token.builtin,
+.code-block-container .token.class-name { color: var(--syn-class); }
+.code-block-container .token.function,
+.code-block-container .token.variable { color: var(--syn-function); }
+.code-block-container .token.operator,
+.code-block-container .token.entity,
+.code-block-container .token.url { color: var(--syn-operator); }
+
+.code-block-container .code-line-highlight {
+  display: block;
+  background: var(--syn-line-highlight);
+  margin: 0 -16px;
+  padding: 0 16px;
 }
 
 /* 代码高亮器容器 */

@@ -1,5 +1,15 @@
 import { load as yamlLoad } from 'js-yaml';
 
+export {
+  getToken,
+  storeToken,
+  clearToken,
+  startOAuthLogin,
+  captureOAuthResult,
+  consumeOAuthError,
+  OAUTH_WORKER_URL,
+} from './oauth';
+
 // 仓库配置：文章管理通过 GitHub Contents API 直接读写本仓库
 const OWNER = 'Holidayrabbit';
 const REPO = 'MyBlog';
@@ -10,86 +20,6 @@ const IMAGES_DIR = 'public/images';
 
 // 图片在站点中的访问前缀（vite base 为 /MyBlog/）
 const IMAGE_BASE = `${import.meta.env.BASE_URL}images`.replace(/\/$/, '');
-
-const TOKEN_KEY = 'myblog_admin_token';
-
-// ============ Token 管理 ============
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function storeToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-}
-
-// ============ GitHub OAuth 一键登录（可选） ============
-// 由 Cloudflare Worker 中转换取 token（GitHub 要求 secret，不能放前端）。
-// 部署步骤见 cloudflare-worker/README.md；此处留空时后台仅显示 Token 登录方式。
-export const OAUTH_WORKER_URL: string = 'https://myblog-oauth.holidayyuetwo.workers.dev';
-
-const OAUTH_STATE_KEY = 'myblog_oauth_state';
-const OAUTH_ERROR_KEY = 'myblog_oauth_error';
-
-function randomState(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * 跳转到 Worker 开始 GitHub 授权（点击"使用 GitHub 登录"时调用）
- */
-export function startOAuthLogin(): void {
-  if (!OAUTH_WORKER_URL) return;
-  const state = randomState();
-  sessionStorage.setItem(OAUTH_STATE_KEY, state);
-  window.location.href = `${OAUTH_WORKER_URL}/auth?state=${state}`;
-}
-
-/**
- * 处理 Worker 带回的登录结果，必须在 React 渲染前（main.tsx）调用。
- *
- * Worker 会跳回 `?access_token=...&oauth_state=...`（查询参数在 # 之前，不干扰
- * HashRouter 的路由 hash）。这里校验 state 防止 CSRF，通过后存入 localStorage；
- * 无论成功与否都立即把 URL 清理干净，避免 token 残留在地址栏和历史记录里。
- * 授权失败时 Worker 带回 ?oauth_error=...，暂存到 sessionStorage 由登录页展示。
- */
-export function captureOAuthResult(): void {
-  if (!window.location.search) return;
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get('access_token');
-  const state = params.get('oauth_state');
-  const error = params.get('oauth_error');
-  if (!token && !error) return;
-
-  history.replaceState(null, '', `${import.meta.env.BASE_URL}admin`);
-
-  if (error) {
-    sessionStorage.setItem(OAUTH_ERROR_KEY, error);
-    return;
-  }
-  const expected = sessionStorage.getItem(OAUTH_STATE_KEY);
-  sessionStorage.removeItem(OAUTH_STATE_KEY);
-  if (!token || !state || state !== expected) {
-    sessionStorage.setItem(OAUTH_ERROR_KEY, '登录状态校验失败，请重新登录');
-    return;
-  }
-  storeToken(token);
-}
-
-/**
- * 读取并清除 OAuth 过程中的错误信息（Admin 挂载时调用一次）
- */
-export function consumeOAuthError(): string | null {
-  const message = sessionStorage.getItem(OAUTH_ERROR_KEY);
-  if (message) sessionStorage.removeItem(OAUTH_ERROR_KEY);
-  return message;
-}
 
 // ============ 基础请求 ============
 
