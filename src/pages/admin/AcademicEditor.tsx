@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { AcademicActivity, AcademicAuthor, AcademicContent, AcademicPaper, AcademicProject } from '../../data/academic';
 import type { Text } from '../../data/text';
 import { shortLabel } from '../../data/text';
+import { jsonRepoFile, useRegisterDraft } from './draftContext';
 import { BilingualInput, ContentFrame, EditorToolbar, EntryList, TextInput } from './widgets';
 
 function blankPaper(): AcademicPaper {
@@ -50,31 +51,56 @@ function tidyPaper(paper: AcademicPaper): AcademicPaper {
 
 const AcademicForm: React.FC<{
   initial: AcademicContent;
-  saving: boolean;
   onReload: () => void;
-  onSave: (next: AcademicContent) => Promise<void>;
-}> = ({ initial, saving, onReload, onSave }) => {
+}> = ({ initial, onReload }) => {
   const [papers, setPapers] = useState(initial.papers);
   const [projects, setProjects] = useState(initial.researchProjects);
   const [activities, setActivities] = useState(initial.academicActivities);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initial));
+  const current: AcademicContent = { papers, researchProjects: projects, academicActivities: activities };
+  const dirty = JSON.stringify(current) !== baseline;
 
-  const save = () => {
-    if (papers.some((paper) => !paper.title.trim())) {
-      setLocalError('每篇论文都需要标题');
-      return;
-    }
-    setLocalError(null);
-    void onSave({
-      papers: papers.map(tidyPaper),
-      researchProjects: projects,
-      academicActivities: activities,
-    });
-  };
+  useRegisterDraft({
+    id: 'academic',
+    dirty,
+    collect: async () => {
+      if (papers.some((paper) => !paper.title.trim())) {
+        setLocalError('每篇论文都需要标题');
+        throw new Error('每篇论文都需要标题');
+      }
+      setLocalError(null);
+      const next: AcademicContent = {
+        papers: papers.map(tidyPaper),
+        researchProjects: projects,
+        academicActivities: activities,
+      };
+      return {
+        files: [jsonRepoFile('public/content/academic.json', next)],
+        label: '学术',
+        message: 'content: 更新学术页',
+      };
+    },
+    markSaved: () => {
+      const next: AcademicContent = {
+        papers: papers.map(tidyPaper),
+        researchProjects: projects,
+        academicActivities: activities,
+      };
+      setPapers(next.papers);
+      setBaseline(JSON.stringify(next));
+    },
+  });
 
   return (
     <div>
-      <EditorToolbar title="学术" saving={saving} onSave={save} onReload={onReload} />
+      <EditorToolbar
+        title="学术"
+        onDiscard={() => {
+          if (dirty && !window.confirm('放弃学术页里还没保存的修改？')) return;
+          onReload();
+        }}
+      />
       {localError && <div className="admin-error admin-error-banner">{localError}</div>}
       <EntryList
         title="论文"
@@ -170,14 +196,7 @@ const AcademicForm: React.FC<{
 
 const AcademicEditor: React.FC<{ token: string }> = ({ token }) => (
   <ContentFrame<AcademicContent> token={token} repoPath="public/content/academic.json">
-    {({ initial, saving, reload, save }) => (
-      <AcademicForm
-        initial={initial}
-        saving={saving}
-        onReload={reload}
-        onSave={(next) => save(next, 'content: 更新学术页')}
-      />
-    )}
+    {({ initial, reload }) => <AcademicForm initial={initial} onReload={reload} />}
   </ContentFrame>
 );
 

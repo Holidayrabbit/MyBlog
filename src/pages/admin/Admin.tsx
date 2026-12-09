@@ -17,6 +17,8 @@ import AcademicEditor from './AcademicEditor';
 import ProjectsEditor from './ProjectsEditor';
 import ResumeEditor from './ResumeEditor';
 import NavigationEditor from './NavigationEditor';
+import SaveRegistryProvider from './SaveRegistryProvider';
+import { MODULE_LABELS, useUnifiedSave } from './draftContext';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import './admin.css';
 
@@ -96,49 +98,93 @@ const Admin: React.FC = () => {
     );
   }
 
-  if (module === 'articles' && editing !== null) {
-    return (
-      <div className="admin">
-        <ArticleEditor
-          key={editing === 'new' ? '__new__' : editing.filename}
-          token={active.token}
-          article={editing === 'new' ? null : editing}
-          onDone={() => setEditing(null)}
-          onCancel={() => setEditing(null)}
-        />
-      </div>
-    );
-  }
+  return (
+    <SaveRegistryProvider>
+      <AdminWorkspace
+        token={active.token}
+        user={active.user}
+        module={module}
+        onModule={setModule}
+        editing={editing}
+        onEdit={setEditing}
+        onLogout={session ? handleLogout : undefined}
+        previewing={previewing && !session}
+      />
+    </SaveRegistryProvider>
+  );
+};
+
+const AdminWorkspace: React.FC<{
+  token: string;
+  user: GitHubUser;
+  module: AdminModule;
+  onModule: (module: AdminModule) => void;
+  editing: AdminArticle | 'new' | null;
+  onEdit: (editing: AdminArticle | 'new' | null) => void;
+  onLogout?: () => void;
+  previewing: boolean;
+}> = ({ token, user, module, onModule, editing, onEdit, onLogout, previewing }) => {
+  const save = useUnifiedSave(token, onModule);
+
+  const logout = () => {
+    if (!onLogout) return;
+    if (save.dirtyIds.length > 0) {
+      const names = save.dirtyIds.map((id) => MODULE_LABELS[id]);
+      if (!window.confirm(`还有未保存的修改（${names.join('、')}），退出后会丢失。确定退出？`)) return;
+    }
+    onLogout();
+  };
 
   return (
     <div className="admin">
-      {previewing && !session && (
+      {previewing && (
         <div className="admin-notice">本地预览读取 public/content 里的文件，保存不会提交到 GitHub。</div>
       )}
       <AdminChrome
         module={module}
-        onModule={(next) => {
-          setModule(next);
-          setEditing(null);
-        }}
-        token={active.token}
-        user={active.user}
-        onLogout={session ? handleLogout : undefined}
+        onModule={onModule}
+        token={token}
+        user={user}
+        onLogout={onLogout ? logout : undefined}
+        dirtyIds={save.dirtyIds}
+        saving={save.saving}
+        onSave={() => void save.saveAll()}
       />
-      {module === 'articles' && (
+      {save.error && <div className="admin-error admin-error-banner">{save.error}</div>}
+      {save.notice && <div className="admin-notice admin-save-plan">{save.notice}</div>}
+
+      <div hidden={module !== 'articles' || editing !== null}>
         <AdminDashboard
           embedded
-          token={active.token}
-          user={active.user}
-          onEdit={(article) => setEditing(article)}
-          onNew={() => setEditing('new')}
-          onLogout={handleLogout}
+          token={token}
+          user={user}
+          onEdit={onEdit}
+          onNew={() => onEdit('new')}
+          onLogout={logout}
         />
+      </div>
+      {editing !== null && (
+        <div hidden={module !== 'articles'}>
+          <ArticleEditor
+            key={editing === 'new' ? '__new__' : editing.filename}
+            article={editing === 'new' ? null : editing}
+            onDone={() => onEdit(null)}
+            onCancel={() => onEdit(null)}
+          />
+        </div>
       )}
-      {module === 'academic' && <AcademicEditor token={active.token} />}
-      {module === 'projects' && <ProjectsEditor token={active.token} />}
-      {module === 'resume' && <ResumeEditor token={active.token} />}
-      {module === 'navigation' && <NavigationEditor token={active.token} />}
+      <div data-module="academic" hidden={module !== 'academic'}>
+        <AcademicEditor token={token} />
+      </div>
+      <div data-module="projects" hidden={module !== 'projects'}>
+        <ProjectsEditor token={token} />
+      </div>
+      <div data-module="resume" hidden={module !== 'resume'}>
+        <ResumeEditor token={token} />
+      </div>
+      <div data-module="navigation" hidden={module !== 'navigation'}>
+        <NavigationEditor token={token} />
+      </div>
     </div>
   );
 };

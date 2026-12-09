@@ -4,7 +4,7 @@ import type { LocalText, Text } from '../../data/text';
 import { isBlankText, optionalText, shortLabel } from '../../data/text';
 import { publicAsset } from '../../hooks/useSiteContent';
 import { fileToBase64 } from '../../utils/githubApi';
-import type { RepoFile } from '../../utils/githubApi';
+import { jsonRepoFile, useRegisterDraft } from './draftContext';
 import {
   BilingualInput,
   ContentFrame,
@@ -122,16 +122,31 @@ function FileField({
   );
 }
 
+function tidyProfile(profile: ProfileContent): ProfileContent {
+  return {
+    ...profile,
+    links: profile.links.filter((link) => link.label.trim() || link.url.trim()),
+    about: profile.about.filter((item) => !isBlankText(item)),
+    interests: profile.interests.filter((item) => !isBlankText(item)),
+    education: profile.education.map(tidyEntry),
+    awards: profile.awards.map(tidyAward),
+    research: profile.research.map(tidyEntry),
+    projects: profile.projects.map(tidyEntry),
+    internships: profile.internships.map(tidyEntry),
+    skills: profile.skills.filter((item) => !isBlankText(item)),
+  };
+}
+
 const ResumeForm: React.FC<{
   initial: ProfileContent;
-  saving: boolean;
   onReload: () => void;
-  onSave: (next: ProfileContent, extras: RepoFile[]) => Promise<void>;
-}> = ({ initial, saving, onReload, onSave }) => {
+}> = ({ initial, onReload }) => {
   const [profile, setProfile] = useState(initial);
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [localError, setLocalError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initial));
+  const dirty = JSON.stringify(profile) !== baseline || uploads.length > 0;
 
   const patch = (partial: Partial<ProfileContent>) => setProfile((current) => ({ ...current, ...partial }));
 
@@ -144,25 +159,16 @@ const ResumeForm: React.FC<{
     assign(publicPath);
   };
 
-  const save = () => {
-    if (!profile.name.zh.trim() && !profile.name.en.trim()) {
-      setLocalError('需要填写姓名');
-      return;
-    }
-    setLocalError(null);
-    const next: ProfileContent = {
-      ...profile,
-      links: profile.links.filter((link) => link.label.trim() || link.url.trim()),
-      about: profile.about.filter((item) => !isBlankText(item)),
-      interests: profile.interests.filter((item) => !isBlankText(item)),
-      education: profile.education.map(tidyEntry),
-      awards: profile.awards.map(tidyAward),
-      research: profile.research.map(tidyEntry),
-      projects: profile.projects.map(tidyEntry),
-      internships: profile.internships.map(tidyEntry),
-      skills: profile.skills.filter((item) => !isBlankText(item)),
-    };
-    void (async () => {
+  useRegisterDraft({
+    id: 'resume',
+    dirty,
+    collect: async () => {
+      if (!profile.name.zh.trim() && !profile.name.en.trim()) {
+        setLocalError('需要填写姓名');
+        throw new Error('需要填写姓名');
+      }
+      setLocalError(null);
+      const next = tidyProfile(profile);
       const extras = await Promise.all(
         uploads.map(async (item) => ({
           path: item.path,
@@ -170,9 +176,19 @@ const ResumeForm: React.FC<{
           encoding: 'base64' as const,
         })),
       );
-      await onSave(next, extras);
-    })();
-  };
+      return {
+        files: [jsonRepoFile('public/content/profile.json', next), ...extras],
+        label: '简历',
+        message: 'content: 更新简历',
+      };
+    },
+    markSaved: () => {
+      const next = tidyProfile(profile);
+      setProfile(next);
+      setBaseline(JSON.stringify(next));
+      setUploads([]);
+    },
+  });
 
   const experience = (
     key: 'education' | 'research' | 'projects' | 'internships',
@@ -191,9 +207,15 @@ const ResumeForm: React.FC<{
 
   return (
     <div>
-      <EditorToolbar title="简历" saving={saving} onSave={save} onReload={onReload} />
+      <EditorToolbar
+        title="简历"
+        onDiscard={() => {
+          if (dirty && !window.confirm('放弃简历里还没保存的修改？')) return;
+          onReload();
+        }}
+      />
       {localError && <div className="admin-error admin-error-banner">{localError}</div>}
-      <p className="admin-field-hint">中英文字段左右并排。两边内容相同的字段会继续存成一条文字。头像和 PDF 的上传会跟这次保存放在同一个 commit 里。</p>
+      <p className="admin-field-hint">中英文字段左右并排。两边内容相同的字段会继续存成一条文字。头像、PDF 和这里的修改会跟顶部「保存全部」放进同一个 commit。</p>
 
       <section className="admin-section-block">
         <div className="admin-section-head">
@@ -325,14 +347,7 @@ const ResumeForm: React.FC<{
 
 const ResumeEditor: React.FC<{ token: string }> = ({ token }) => (
   <ContentFrame<ProfileContent> token={token} repoPath="public/content/profile.json">
-    {({ initial, saving, reload, save }) => (
-      <ResumeForm
-        initial={initial}
-        saving={saving}
-        onReload={reload}
-        onSave={(next, extras) => save(next, 'content: 更新简历', extras)}
-      />
-    )}
+    {({ initial, reload }) => <ResumeForm initial={initial} onReload={reload} />}
   </ContentFrame>
 );
 

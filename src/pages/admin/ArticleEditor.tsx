@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Loader2, Save } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import Vditor from 'vditor';
 import 'vditor/dist/index.css';
-import { GitHubError, imageAttachmentFor, parseArticleFile, saveArticleCommit } from '../../utils/githubApi';
-import type { AdminArticle, Frontmatter, ImageAttachment } from '../../utils/githubApi';
+import { buildArticleFile, fileToBase64, imageAttachmentFor, parseArticleFile } from '../../utils/githubApi';
+import type { AdminArticle, Frontmatter, ImageAttachment, RepoFile } from '../../utils/githubApi';
 import { useTheme } from '../../hooks/useTheme';
+import { useRegisterDraft } from './draftContext';
 
 interface ArticleEditorProps {
-  token: string;
   article: AdminArticle | null; // null 表示新建
   onDone: () => void;
   onCancel: () => void;
@@ -52,7 +52,7 @@ function suggestFilename(title: string): string {
   return trimmed.replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, '');
 }
 
-const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, onCancel }) => {
+const ArticleEditor: React.FC<ArticleEditorProps> = ({ article, onDone, onCancel }) => {
   const { theme } = useTheme();
 
   // 远端（或新建模板）的基准内容
@@ -95,7 +95,6 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
   const [filenameEdited, setFilenameEdited] = useState(!!article); // 新建时标题自动带出文件名，手动改过就不再覆盖
   const [content, setContent] = useState(initial.content);
   const [draftRestored, setDraftRestored] = useState(initial.fromDraft);
-  const [saving, setSaving] = useState(false);
   const [pendingImages, setPendingImages] = useState<ImageAttachment[]>([]);
   const [editorReady, setEditorReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,8 +162,8 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
           vditorRef.current?.insertValue(md);
           setNotice(
             files.length === 1
-              ? '已插入图片引用，保存时与文章合并为一个 commit'
-              : `已插入 ${files.length} 张图片引用，保存时与文章合并为一个 commit`,
+              ? '已插入图片引用，点顶部「保存全部」时一起提交'
+              : `已插入 ${files.length} 张图片引用，点顶部「保存全部」时一起提交`,
           );
           return null;
         },
@@ -209,15 +208,66 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
     return () => clearTimeout(timer);
   }, [title, date, tags, excerpt, content, filename]);
 
-  // 有未保存的图片时拦截页面刷新/关闭，防止图片引用变成死链
-  useEffect(() => {
-    if (pendingImages.length === 0) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [pendingImages.length]);
+  const dirty =
+    title !== base.title ||
+    date !== base.date ||
+    tags !== base.tags ||
+    excerpt !== base.excerpt ||
+    filename !== base.filename ||
+    content !== base.content ||
+    pendingImages.length > 0;
+
+  useRegisterDraft({
+    id: 'articles',
+    dirty,
+    collect: async () => {
+      const body = vditorRef.current?.getValue() ?? content;
+      if (!editorReady) throw new Error('编辑器尚未就绪，请稍候再试');
+      if (!title.trim()) {
+        setError('请填写标题');
+        throw new Error('请填写标题');
+      }
+      if (!finalFilename) {
+        setError('请填写文件名（将作为文章 ID 和图片目录名）');
+        throw new Error('请填写文件名');
+      }
+      if (!/^[\w\u4e00-\u9fa5.-]+\.md$/.test(finalFilename)) {
+        setError('文件名只能包含中英文、数字、点、横线和下划线');
+        throw new Error('文件名不合法');
+      }
+      setError(null);
+      const frontmatter: Frontmatter = {
+        title: title.trim(),
+        date,
+        tags: parsedTags,
+        excerpt: excerpt.trim(),
+      };
+      const usedImages = pendingImages.filter((image) => body.includes(image.url));
+      const files: RepoFile[] = [
+        {
+          path: `public/articles/${finalFilename}`,
+          content: buildArticleFile(frontmatter, body),
+          encoding: 'utf-8',
+        },
+      ];
+      for (const image of usedImages) {
+        files.push({
+          path: image.path,
+          content: await fileToBase64(image.file),
+          encoding: 'base64',
+        });
+      }
+      const suffix = usedImages.length > 0 ? `（含 ${usedImages.length} 张图片）` : '';
+      const message = article
+        ? `docs: 更新文章《${title.trim()}》${suffix}`
+        : `feat: 添加文章《${title.trim()}》${suffix}`;
+      return { files, label: `文章《${title.trim()}》`, message };
+    },
+    markSaved: () => {
+      localStorage.removeItem(DRAFT_KEY);
+      onDone();
+    },
+  });
 
   const discardDraft = () => {
     localStorage.removeItem(DRAFT_KEY);
@@ -234,54 +284,9 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
   };
 
   const handleCancel = () => {
-    if (
-      pendingImages.length > 0 &&
-      !window.confirm(`有 ${pendingImages.length} 张图片尚未随文章保存，返回将丢失。确定返回吗？`)
-    ) {
-      return;
-    }
+    if (dirty && !window.confirm('这篇文章还有未保存的修改，返回列表会丢掉。确定返回吗？')) return;
+    localStorage.removeItem(DRAFT_KEY);
     onCancel();
-  };
-
-  const handleSave = async () => {
-    if (!vditorRef.current || !editorReady) {
-      setError('编辑器尚未就绪，请稍候再试');
-      return;
-    }
-    const content = vditorRef.current.getValue();
-    if (!title.trim()) {
-      setError('请填写标题');
-      return;
-    }
-    if (!finalFilename) {
-      setError('请填写文件名（将作为文章 ID 和图片目录名）');
-      return;
-    }
-    if (!/^[\w\u4e00-\u9fa5.-]+\.md$/.test(finalFilename)) {
-      setError('文件名只能包含中英文、数字、点、横线和下划线');
-      return;
-    }
-    setError(null);
-    setNotice(null);
-    setSaving(true);
-    try {
-      const frontmatter: Frontmatter = { title: title.trim(), date, tags: parsedTags, excerpt: excerpt.trim() };
-      // 只提交正文中实际引用了的图片，未引用的不上传
-      const usedImages = pendingImages.filter(img => content.includes(img.url));
-      await saveArticleCommit(token, {
-        filename: finalFilename,
-        frontmatter,
-        content,
-        isNew: !article,
-        images: usedImages,
-      });
-      localStorage.removeItem(DRAFT_KEY);
-      onDone();
-    } catch (err) {
-      setError(err instanceof GitHubError ? err.message : '保存失败，请稍后重试');
-    } finally {
-      setSaving(false);
-    }
   };
 
   return (
@@ -293,12 +298,6 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
             返回列表
           </button>
           <h1 className="admin-title">{article ? '编辑文章' : '新建文章'}</h1>
-        </div>
-        <div className="admin-toolbar-right">
-          <button className="admin-btn admin-btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 size={15} className="admin-spin" /> : <Save size={15} />}
-            {saving ? '正在保存...' : '保存并发布'}
-          </button>
         </div>
       </div>
 
@@ -376,7 +375,7 @@ const ArticleEditor: React.FC<ArticleEditorProps> = ({ token, article, onDone, o
       <div className="admin-editor-footer">
         <span>
           {pendingImages.length > 0 && `${pendingImages.length} 张图片将随保存一起提交 · `}
-          保存 = 提交 commit 到 main 分支，自动触发部署
+          点顶部「保存全部」，这篇文章会和其他已改模块放进同一个 commit
         </span>
         <span className="admin-muted">
           {article ? `文件：public/articles/${finalFilename || article.filename}` : `文件：public/articles/${finalFilename || '（待填写）'}`}
