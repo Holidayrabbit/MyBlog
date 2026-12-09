@@ -13,7 +13,7 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ initialError }) => {
         <div className="admin-login-icon">
           <KeyRound size={28} />
         </div>
-        <h1 className="admin-login-title">文章管理</h1>
+        <h1 className="admin-login-title">内容管理</h1>
         <div className="admin-login-actions">
           {initialError && <div className="admin-error">{initialError}</div>}
           <button type="button" className="admin-btn admin-btn-primary admin-login-oauth" onClick={startOAuthLogin}>

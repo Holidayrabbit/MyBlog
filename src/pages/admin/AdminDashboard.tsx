@@ -23,6 +23,8 @@ interface AdminDashboardProps {
   onEdit: (article: AdminArticle) => void;
   onNew: () => void;
   onLogout: () => void;
+  /** 外层已经放了账号和部署状态时，列表本身不再重复 */
+  embedded?: boolean;
 }
 
 function DeployChip({ run }: { run: DeployRun | null }) {
@@ -57,7 +59,7 @@ function DeployChip({ run }: { run: DeployRun | null }) {
   );
 }
 
-const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, onNew, onLogout }) => {
+const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, onNew, onLogout, embedded = false }) => {
   const [articles, setArticles] = useState<AdminArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +91,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
 
   // 轮询部署状态：刚保存完文章时能直观看到"构建中 → 已发布"
   useEffect(() => {
+    if (embedded) return;
     let cancelled = false;
     const poll = async () => {
       const run = await getLatestDeploy(token);
@@ -103,7 +106,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
       cancelled = true;
       clearInterval(timer);
     };
-  }, [token, deploying]);
+  }, [token, deploying, embedded]);
 
   const handleDelete = async (article: AdminArticle) => {
     const title = article.frontmatter.title || article.filename;
@@ -175,7 +178,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
           <span className="admin-count">{articles.length} 篇</span>
         </div>
         <div className="admin-toolbar-right">
-          <DeployChip run={deploy} />
+          {!embedded && <DeployChip run={deploy} />}
           <button className="admin-btn" onClick={load} disabled={loading} title="刷新列表">
             <RefreshCw size={15} className={loading ? 'admin-spin' : ''} />
             刷新
@@ -184,13 +187,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ token, user, onEdit, on
             <Plus size={15} />
             新建文章
           </button>
-          <div className="admin-user">
-            {user.avatar_url && <img src={user.avatar_url} alt={user.login} className="admin-avatar" />}
-            <span>{user.name || user.login}</span>
-          </div>
-          <button className="admin-btn admin-btn-icon" onClick={onLogout} title="退出登录">
-            <LogOut size={15} />
-          </button>
+          {!embedded && (
+            <div className="admin-user">
+              {user.avatar_url && <img src={user.avatar_url} alt={user.login} className="admin-avatar" />}
+              <span>{user.name || user.login}</span>
+            </div>
+          )}
+          {!embedded && (
+            <button className="admin-btn admin-btn-icon" onClick={onLogout} title="退出登录">
+              <LogOut size={15} />
+            </button>
+          )}
         </div>
       </div>
 

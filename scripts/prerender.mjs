@@ -77,9 +77,21 @@ function resolveChrome() {
   );
 }
 
+function loadSiteContent() {
+  const site = {};
+  for (const name of ['academic', 'projects', 'profile', 'navigation']) {
+    const file = path.join(distDir, 'content', `${name}.json`);
+    if (!fs.existsSync(file)) {
+      throw new Error(`未找到 ${file}，public/content 需要在构建时复制到 dist`);
+    }
+    site[name] = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  }
+  return site;
+}
+
 function injectPrerenderData(html, route) {
   const articles = JSON.parse(fs.readFileSync(path.join(distDir, 'articles.json'), 'utf-8'));
-  const payload = { articles };
+  const payload = { articles, site: loadSiteContent() };
   const match = route.match(/^\/articles\/([^/]+)\/?$/);
   if (match) {
     const article = articles.find((item) => item.id === match[1]);
@@ -106,7 +118,7 @@ function collectRoutes() {
   }
   const articles = JSON.parse(fs.readFileSync(articlesPath, 'utf-8'));
   const routes = [
-    { route: '/', file: 'index.html', expect: '.article-card' },
+    { route: '/', file: 'index.html', expect: ['.article-card', '.nav-card'] },
     { route: '/articles/', file: 'articles/index.html', expect: '.article-item' },
     ...articles.map((article) => ({
       route: `/articles/${article.id}/`,
@@ -142,13 +154,16 @@ async function main() {
       const target = `http://127.0.0.1:${PORT}${BASE_PATH}${route === '/' ? '/' : route}`;
       try {
         await page.goto(target, { waitUntil: 'networkidle0', timeout: 30000 });
-        await page.waitForSelector(expect, { timeout: 15000 });
-        await page.waitForFunction((selector) => {
-          const node = document.querySelector(selector);
-          if (!node) return false;
-          const text = node.innerText || '';
-          return text.trim().length > 0 && !text.includes('正在加载');
-        }, { timeout: 15000 }, expect);
+        const selectors = Array.isArray(expect) ? expect : [expect];
+        for (const selector of selectors) {
+          await page.waitForSelector(selector, { timeout: 15000 });
+          await page.waitForFunction((current) => {
+            const node = document.querySelector(current);
+            if (!node) return false;
+            const text = node.innerText || '';
+            return text.trim().length > 0 && !text.includes('正在加载');
+          }, { timeout: 15000 }, selector);
+        }
         await page.waitForFunction((expectedRoute) => {
           const href = document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '';
           if (expectedRoute === '/') return /\/MyBlog\/?$/.test(href);

@@ -506,6 +506,201 @@
   color: var(--text-secondary);
 }
 
+/* ---- 模块切换与内容编辑 ---- */
+
+.admin-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.admin-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-module {
+  padding: 7px 14px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.admin-module:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-orange);
+}
+
+.admin-module.active {
+  color: #ffffff;
+  background: var(--accent-orange);
+  border-color: var(--accent-orange);
+}
+
+.admin-chrome-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-section-block {
+  margin-bottom: 22px;
+}
+
+.admin-section-nested {
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.admin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.admin-section-head h2,
+.admin-section-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.admin-section-nested .admin-section-head h3 {
+  font-size: 14px;
+}
+
+.admin-entry {
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  padding: 14px;
+  margin-bottom: 10px;
+}
+
+.admin-entry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-entry-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.admin-entry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 文章编辑器的第一行是「标题更宽」。内容模块里的行保持两列等宽。 */
+.admin-entry .admin-form-row,
+.admin-entry .admin-form-row:first-child {
+  grid-template-columns: 1fr 1fr;
+}
+
+.admin-bilingual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.admin-bilingual textarea.admin-input {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.admin-field-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.admin-check-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.admin-logo-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.admin-logo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-logo-option {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  cursor: pointer;
+}
+
+.admin-logo-option img {
+  width: 20px;
+  height: 20px;
+}
+
+.admin-logo-option.active,
+.admin-logo-option:hover {
+  border-color: var(--accent-orange);
+}
+
+.admin-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-logo-actions input[type='file'],
+.admin-file-row input[type='file'] {
+  display: none;
+}
+
+.admin-file-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-avatar-preview {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+
 /* ---- 移动端适配 ---- */
 
 @media (max-width: 768px) {
@@ -518,7 +713,8 @@
   }
 
   .admin-form-row,
-  .admin-form-row:first-child {
+  .admin-form-row:first-child,
+  .admin-bilingual {
     grid-template-columns: 1fr;
   }
 

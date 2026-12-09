@@ -1,7 +1,9 @@
 import React from 'react';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useTranslation } from 'react-i18next';
-import { profile, type Language, type Text, type ResumeEntry } from '../data/profile';
+import { useSiteContent } from '../hooks/useSiteContent';
+import type { Language, Text, ResumeEntry } from '../data/profile';
+import { textOf } from '../data/text';
 
 /** 行内富文本：[文字](链接) → 超链接，**文字** → 加粗 */
 const INLINE_PATTERN = /\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*/g;
@@ -55,10 +57,19 @@ const EntryList: React.FC<{ entries: ResumeEntry[]; T: Translate }> = ({ entries
 
 const Resume: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const { data: profile, error } = useSiteContent('profile');
   const lang: Language = i18n.language.startsWith('zh') ? 'zh' : 'en';
-  const T: Translate = (text) => (typeof text === 'string' ? text : text[lang]);
+  const T: Translate = (text) => textOf(text, lang);
 
   usePageMeta(t('resume'));
+
+  if (!profile) {
+    return (
+      <div className="container">
+        <div className="loading">{error ? `加载简历失败: ${error}` : ''}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="container">

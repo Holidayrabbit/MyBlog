@@ -4,11 +4,14 @@ interface PrerenderPayload {
   articles?: Article[];
   filename?: string;
   content?: string;
+  /** academic / projects / profile / navigation，每个预渲染页都带上，换页时不用再等请求 */
+  site?: Record<string, unknown>;
 }
 
 let payloadCache: PrerenderPayload | null | undefined;
 let articlesMemory: Article[] | null = null;
 const contentMemory = new Map<string, string>();
+const siteMemory = new Map<string, unknown>();
 
 function readPayload(): PrerenderPayload | null {
   if (payloadCache !== undefined) return payloadCache;
@@ -33,7 +36,23 @@ function readPayload(): PrerenderPayload | null {
   if (payloadCache.filename && typeof payloadCache.content === 'string') {
     contentMemory.set(payloadCache.filename, payloadCache.content);
   }
+  if (payloadCache.site) {
+    for (const [key, value] of Object.entries(payloadCache.site)) {
+      if (value != null && !siteMemory.has(key)) siteMemory.set(key, value);
+    }
+  }
   return payloadCache;
+}
+
+/** 预渲染注入的模块内容。没有注入时返回 null，页面再去请求 JSON。 */
+export function getSiteContentSync<T>(key: string): T | null {
+  if (siteMemory.has(key)) return siteMemory.get(key) as T;
+  readPayload();
+  return (siteMemory.get(key) as T) ?? null;
+}
+
+export function rememberSiteContent(key: string, value: unknown): void {
+  siteMemory.set(key, value);
 }
 
 /** 预渲染页面注入的文章索引；没有注入时返回 null，调用方再去请求。 */
