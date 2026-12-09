@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Search, X } from 'lucide-react';
 import MiniSearch from 'minisearch';
-import { useArticles, useTags, useArticleStats } from '../hooks/useArticles';
+import { useArticles, useArticleStats } from '../hooks/useArticles';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { fetchArticleContent } from '../utils/articles';
 import { prefetchRoute } from '../routePreload';
@@ -20,8 +20,16 @@ interface SearchDoc {
 const Articles: React.FC = () => {
   const { t } = useTranslation();
   const { articles, loading: articlesLoading, error: articlesError } = useArticles();
-  const { tags, loading: tagsLoading } = useTags();
   const { stats, loading: statsLoading } = useArticleStats();
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const article of articles) {
+      for (const tag of article.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
+  }, [articles]);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState<MiniSearch<SearchDoc> | null>(null);
 
@@ -94,7 +102,7 @@ const Articles: React.FC = () => {
 
       <div className="articles-layout">
         <div className="articles-main">
-          <div className="articles-list">
+          <div className="article-rows">
             {articlesLoading ? (
               <div className="loading">{t('loading')}</div>
             ) : articlesError ? (
@@ -120,21 +128,24 @@ const Articles: React.FC = () => {
         <aside className="articles-sidebar">
           <div className="sidebar-section">
             <h3 className="sidebar-title">文章分类</h3>
-            <div className="tags-cloud">
-              {tagsLoading ? (
-                <div className="loading-small">加载中...</div>
-              ) : (
-                tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="tag clickable"
-                    onClick={() => setQuery(query === tag ? '' : tag)}
-                  >
-                    {tag}
-                  </span>
-                ))
-              )}
-            </div>
+            {articlesLoading ? (
+              <div className="loading-small">加载中...</div>
+            ) : (
+              <ul className="tag-counts">
+                {tagCounts.map(([tag, count]) => (
+                  <li key={tag}>
+                    <button
+                      type="button"
+                      className={query === tag ? 'tag-count-row active' : 'tag-count-row'}
+                      onClick={() => setQuery(query === tag ? '' : tag)}
+                    >
+                      <span>{tag}</span>
+                      <span className="tag-count-value">{count}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="sidebar-section">
@@ -145,18 +156,15 @@ const Articles: React.FC = () => {
               ) : (
                 <>
                   <div className="stat-item">
-                    <span className="stat-icon">📝</span>
-                    <span className="stat-label">{`${t('totalArticles')}：`}</span>
+                    <span className="stat-label">{t('totalArticles')}</span>
                     <span className="stat-value">{`${stats.totalArticles}篇`}</span>
                   </div>
                   <div className="stat-item">
-                    <span className="stat-icon">🏷️</span>
-                    <span className="stat-label">{`${t('totalTags')}：`}</span>
+                    <span className="stat-label">{t('totalTags')}</span>
                     <span className="stat-value">{`${stats.totalTags}个`}</span>
                   </div>
                   <div className="stat-item">
-                    <span className="stat-icon">📅</span>
-                    <span className="stat-label">{`${t('lastUpdated')}：`}</span>
+                    <span className="stat-label">{t('lastUpdated')}</span>
                     <span className="stat-value">{stats.latestUpdate}</span>
                   </div>
                 </>
@@ -170,26 +178,22 @@ const Articles: React.FC = () => {
 };
 
 const ArticleCard: React.FC<{ article: Article }> = ({ article }) => {
-  const { t } = useTranslation();
   const warm = () => {
     prefetchRoute('article');
     void fetchArticleContent(article.filename);
   };
   return (
-    <article className="article-item">
-      <h2 className="article-title">
-        <Link to={`/articles/${article.id}`} onMouseEnter={warm} onFocus={warm}>{article.title}</Link>
-      </h2>
-      <p className="article-date">{article.date}</p>
-      <p className="article-excerpt">{article.excerpt}</p>
-      <div className="article-tags">
-        {article.tags.map((tag) => (
-          <span key={tag} className="tag">{tag}</span>
-        ))}
+    <article className="article-row">
+      <time className="article-date" dateTime={article.dateSort}>{article.date}</time>
+      <div className="article-row-body">
+        <h2 className="article-title">
+          <Link to={`/articles/${article.id}`} onMouseEnter={warm} onFocus={warm}>{article.title}</Link>
+        </h2>
+        <p className="article-excerpt">{article.excerpt}</p>
+        {article.tags.length > 0 && (
+          <p className="dot-tags">{article.tags.join(' · ')}</p>
+        )}
       </div>
-      <Link to={`/articles/${article.id}`} className="read-more" onMouseEnter={warm} onFocus={warm}>
-        {`${t('readMore')} →`}
-      </Link>
     </article>
   );
 };
