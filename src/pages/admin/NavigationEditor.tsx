@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import type { LogoTone, NavLinkGroup, NavLinkItem, NavigationContent } from '../../data/navigation';
 import { publicAsset } from '../../hooks/useSiteContent';
 import { fileToBase64 } from '../../utils/githubApi';
-import type { RepoFile } from '../../utils/githubApi';
 import { BRAND_LOGOS } from './brandLogos';
+import { jsonRepoFile, useRegisterDraft } from './draftContext';
 import { BilingualInput, ContentFrame, EditorToolbar, EntryList, TextInput } from './widgets';
 
 interface PendingUpload {
@@ -96,14 +96,14 @@ function LogoField({
 
 const NavigationForm: React.FC<{
   initial: NavigationContent;
-  saving: boolean;
   onReload: () => void;
-  onSave: (next: NavigationContent, extras: RepoFile[]) => Promise<void>;
-}> = ({ initial, saving, onReload, onSave }) => {
+}> = ({ initial, onReload }) => {
   const [groups, setGroups] = useState(initial.groups);
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [localError, setLocalError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initial.groups));
+  const dirty = JSON.stringify(groups) !== baseline || uploads.length > 0;
 
   const attachFile = (link: NavLinkItem, update: (next: NavLinkItem) => void, file: File) => {
     const safe = file.name.replace(/[^\w.-]/g, '_') || 'logo';
@@ -114,29 +114,32 @@ const NavigationForm: React.FC<{
     update({ ...link, logo: publicPath });
   };
 
-  const save = () => {
-    for (const group of groups) {
-      if (!group.key.trim()) {
-        setLocalError('每个分组都需要标识');
-        return;
-      }
-      if (!group.name.zh.trim() && !group.name.en.trim()) {
-        setLocalError('每个分组都需要标题');
-        return;
-      }
-      for (const link of group.links) {
-        if (!link.name.trim() || !link.url.trim()) {
-          setLocalError('每个站点都需要名称和链接');
-          return;
+  useRegisterDraft({
+    id: 'navigation',
+    dirty,
+    collect: async () => {
+      for (const group of groups) {
+        if (!group.key.trim()) {
+          setLocalError('每个分组都需要标识');
+          throw new Error('每个分组都需要标识');
         }
-        if (!link.logo.trim()) {
-          setLocalError(`「${link.name || '未命名站点'}」需要一个图标`);
-          return;
+        if (!group.name.zh.trim() && !group.name.en.trim()) {
+          setLocalError('每个分组都需要标题');
+          throw new Error('每个分组都需要标题');
+        }
+        for (const link of group.links) {
+          if (!link.name.trim() || !link.url.trim()) {
+            setLocalError('每个站点都需要名称和链接');
+            throw new Error('每个站点都需要名称和链接');
+          }
+          if (!link.logo.trim()) {
+            const message = `「${link.name || '未命名站点'}」需要一个图标`;
+            setLocalError(message);
+            throw new Error(message);
+          }
         }
       }
-    }
-    setLocalError(null);
-    void (async () => {
+      setLocalError(null);
       const extras = await Promise.all(
         uploads.map(async (item) => ({
           path: item.path,
@@ -144,15 +147,29 @@ const NavigationForm: React.FC<{
           encoding: 'base64' as const,
         })),
       );
-      await onSave({ groups }, extras);
-    })();
-  };
+      return {
+        files: [jsonRepoFile('public/content/navigation.json', { groups }), ...extras],
+        label: '首页导航',
+        message: 'content: 更新首页导航',
+      };
+    },
+    markSaved: () => {
+      setBaseline(JSON.stringify(groups));
+      setUploads([]);
+    },
+  });
 
   return (
     <div>
-      <EditorToolbar title="首页导航" saving={saving} onSave={save} onReload={onReload} />
+      <EditorToolbar
+        title="首页导航"
+        onDiscard={() => {
+          if (dirty && !window.confirm('放弃首页导航里还没保存的修改？')) return;
+          onReload();
+        }}
+      />
       {localError && <div className="admin-error admin-error-banner">{localError}</div>}
-      <p className="admin-field-hint">图标从仓库里的品牌标里选，或上传一张，随这次保存一起提交。纯黑图标请勾选反色，深色主题里才会看得见。</p>
+      <p className="admin-field-hint">图标从仓库里的品牌标里选，或上传一张。点顶部「保存全部」时，图标和这里的修改会跟其他模块放进同一个 commit。纯黑图标请勾选反色，深色主题里才会看得见。</p>
       <EntryList
         title="分组"
         items={groups}
@@ -199,14 +216,7 @@ const NavigationForm: React.FC<{
 
 const NavigationEditor: React.FC<{ token: string }> = ({ token }) => (
   <ContentFrame<NavigationContent> token={token} repoPath="public/content/navigation.json">
-    {({ initial, saving, reload, save }) => (
-      <NavigationForm
-        initial={initial}
-        saving={saving}
-        onReload={reload}
-        onSave={(next, extras) => save(next, 'content: 更新首页导航', extras)}
-      />
-    )}
+    {({ initial, reload }) => <NavigationForm initial={initial} onReload={reload} />}
   </ContentFrame>
 );
 

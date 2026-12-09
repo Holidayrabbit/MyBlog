@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ProjectItem, ProjectsContent } from '../../data/projects';
+import { jsonRepoFile, useRegisterDraft } from './draftContext';
 import { ContentFrame, EditorToolbar, EntryList, TagsInput, TextInput } from './widgets';
 
 function blankProject(): ProjectItem {
@@ -15,25 +16,40 @@ function blankProject(): ProjectItem {
 
 const ProjectsForm: React.FC<{
   initial: ProjectsContent;
-  saving: boolean;
   onReload: () => void;
-  onSave: (next: ProjectsContent) => Promise<void>;
-}> = ({ initial, saving, onReload, onSave }) => {
+}> = ({ initial, onReload }) => {
   const [projects, setProjects] = useState(initial.projects);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initial.projects));
+  const dirty = JSON.stringify(projects) !== baseline;
 
-  const save = () => {
-    if (projects.some((project) => !project.name.trim())) {
-      setLocalError('每个项目都需要名称');
-      return;
-    }
-    setLocalError(null);
-    void onSave({ projects });
-  };
+  useRegisterDraft({
+    id: 'projects',
+    dirty,
+    collect: async () => {
+      if (projects.some((project) => !project.name.trim())) {
+        setLocalError('每个项目都需要名称');
+        throw new Error('每个项目都需要名称');
+      }
+      setLocalError(null);
+      return {
+        files: [jsonRepoFile('public/content/projects.json', { projects })],
+        label: '项目',
+        message: 'content: 更新项目页',
+      };
+    },
+    markSaved: () => setBaseline(JSON.stringify(projects)),
+  });
 
   return (
     <div>
-      <EditorToolbar title="项目" saving={saving} onSave={save} onReload={onReload} />
+      <EditorToolbar
+        title="项目"
+        onDiscard={() => {
+          if (dirty && !window.confirm('放弃项目页里还没保存的修改？')) return;
+          onReload();
+        }}
+      />
       {localError && <div className="admin-error admin-error-banner">{localError}</div>}
       <p className="admin-field-hint">简介目前是一段文字，页面不按语言切换。GitHub 填 # 表示不链到仓库。</p>
       <EntryList
@@ -61,14 +77,7 @@ const ProjectsForm: React.FC<{
 
 const ProjectsEditor: React.FC<{ token: string }> = ({ token }) => (
   <ContentFrame<ProjectsContent> token={token} repoPath="public/content/projects.json">
-    {({ initial, saving, reload, save }) => (
-      <ProjectsForm
-        initial={initial}
-        saving={saving}
-        onReload={reload}
-        onSave={(next) => save(next, 'content: 更新项目页')}
-      />
-    )}
+    {({ initial, reload }) => <ProjectsForm initial={initial} onReload={reload} />}
   </ContentFrame>
 );
 

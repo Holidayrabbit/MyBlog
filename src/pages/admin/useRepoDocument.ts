@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GitHubError, commitRepoFiles, readRepoFile } from '../../utils/githubApi';
-import type { RepoFile } from '../../utils/githubApi';
+import { GitHubError, readRepoFile } from '../../utils/githubApi';
 
 export function useRepoDocument<T>(token: string, repoPath: string) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
 
   const reload = useCallback(async () => {
@@ -48,31 +45,5 @@ export function useRepoDocument<T>(token: string, repoPath: string) {
     };
   }, [token, repoPath]);
 
-  const save = useCallback(
-    async (next: T, message: string, extras: RepoFile[] = []) => {
-      setSaving(true);
-      setError(null);
-      setNotice(null);
-      try {
-        const content = `${JSON.stringify(next, null, 2)}\n`;
-        const commit = await commitRepoFiles(token, message, [
-          { path: repoPath, content, encoding: 'utf-8' },
-          ...extras,
-        ]);
-        setData(next);
-        setEpoch((value) => value + 1);
-        setNotice(`已提交 ${commit.sha.slice(0, 7)}。部署完成后网站会更新，通常需要一两分钟。`);
-        return commit;
-      } catch (err) {
-        const messageText = err instanceof GitHubError ? err.message : err instanceof Error ? err.message : '保存失败';
-        setError(messageText);
-        return null;
-      } finally {
-        setSaving(false);
-      }
-    },
-    [token, repoPath],
-  );
-
-  return { data, loading, saving, error, notice, epoch, reload, save };
+  return { data, loading, error, epoch, reload };
 }

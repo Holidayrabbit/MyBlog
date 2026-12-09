@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from 'lucide-react';
 import type { Text } from '../../data/text';
 import { textPair } from '../../data/text';
-import type { RepoFile } from '../../utils/githubApi';
 import { useRepoDocument } from './useRepoDocument';
 
 export function BilingualInput({
@@ -171,29 +170,15 @@ export function EntryList<T>({
   );
 }
 
-export function EditorToolbar({
-  title,
-  saving,
-  onSave,
-  onReload,
-}: {
-  title: string;
-  saving: boolean;
-  onSave: () => void;
-  onReload: () => void;
-}) {
+export function EditorToolbar({ title, onDiscard }: { title: string; onDiscard: () => void }) {
   return (
     <div className="admin-toolbar">
       <div className="admin-toolbar-left">
         <h1 className="admin-title">{title}</h1>
       </div>
       <div className="admin-toolbar-right">
-        <button type="button" className="admin-btn" onClick={onReload} disabled={saving}>
-          重新加载
-        </button>
-        <button type="button" className="admin-btn admin-btn-primary" onClick={onSave} disabled={saving}>
-          {saving ? <Loader2 size={15} className="admin-spin" /> : <Save size={15} />}
-          保存
+        <button type="button" className="admin-btn" onClick={onDiscard}>
+          放弃修改
         </button>
       </div>
     </div>
@@ -207,15 +192,7 @@ export function ContentFrame<T>({
 }: {
   token: string;
   repoPath: string;
-  children: (args: {
-    initial: T;
-    epoch: number;
-    saving: boolean;
-    error: string | null;
-    notice: string | null;
-    reload: () => void;
-    save: (next: T, message: string, extras?: RepoFile[]) => Promise<void>;
-  }) => React.ReactNode;
+  children: (args: { initial: T; reload: () => void }) => React.ReactNode;
 }) {
   const doc = useRepoDocument<T>(token, repoPath);
   if (doc.loading) {
@@ -241,20 +218,7 @@ export function ContentFrame<T>({
   return (
     <div>
       {doc.error && <div className="admin-error admin-error-banner">{doc.error}</div>}
-      {doc.notice && <div className="admin-notice">{doc.notice}</div>}
-      <div key={doc.epoch}>
-        {children({
-          initial: doc.data,
-          epoch: doc.epoch,
-          saving: doc.saving,
-          error: doc.error,
-          notice: doc.notice,
-          reload: () => void doc.reload(),
-          save: async (next, message, extras) => {
-            await doc.save(next, message, extras);
-          },
-        })}
-      </div>
+      <div key={doc.epoch}>{children({ initial: doc.data, reload: () => void doc.reload() })}</div>
     </div>
   );
 }
